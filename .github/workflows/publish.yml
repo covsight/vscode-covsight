@@ -17,7 +17,60 @@ on:
           - major
 
 jobs:
+  gate:
+    # Release master switch. ONE file, above both platforms, decides who
+    # releases this repo:
+    #   https://dvkit.org/.well-known/release-authority.json
+    # Generated from /srv/forgejo/etc/sync-policy.toml by
+    # `git-sync emit-release-authority`, so GitHub and Forgejo cannot drift --
+    # there is only one copy for them to disagree about.
+    #
+    # The runner only READS it, over plain HTTPS with no credential: a workflow
+    # file is public and editable by anyone who can push, so nothing secret
+    # goes in one.
+    #
+    # This repo publishes to the VS Code Marketplace, where a version -- like a
+    # PyPI version -- can be unpublished but never reused, and `vsce` has no
+    # --skip-existing equivalent. It is the one covsight channel where a
+    # double-fire is NOT a no-op, which is exactly why the gate matters most here.
+    #
+    # Unlike the other two publish workflows, this one can also be released by
+    # workflow_dispatch, so a dispatch counts as "release due" and is resolved
+    # and failed-closed the same way a tag is.
+    name: Release authority
+    runs-on: ubuntu-latest
+    outputs:
+      authority: ${{ steps.resolve.outputs.authority }}
+    steps:
+      - id: resolve
+        # The resolver is one line on purpose. A multi-line `python3 -c` script
+        # has to start at column 0, which terminates the YAML block scalar and
+        # silently corrupts the workflow.
+        run: |
+          url=https://dvkit.org/.well-known/release-authority.json
+          if ! body=$(curl -fsS --max-time 10 "$url"); then
+            # Fail CLOSED, but only make noise when a release was actually due:
+            # a missed release is recoverable, a wrong one is not.
+            case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
+              refs/tags/v*:*|*:workflow_dispatch)
+                echo "::error::release-authority switch unreachable; refusing to publish"
+                exit 1 ;;
+              *)
+                echo "authority=none" >> "$GITHUB_OUTPUT"
+                echo "switch unreachable on a non-release ref; nothing to release"
+                exit 0 ;;
+            esac
+          fi
+          auth=$(printf '%s' "$body" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); r=os.environ["GITHUB_REPOSITORY"]; print(d["repos"].get(r) or d["orgs"].get(r.split("/")[0]) or d["default"])')
+          echo "release authority for $GITHUB_REPOSITORY: $auth"
+          echo "authority=$auth" >> "$GITHUB_OUTPUT"
+
   publish:
+    # Skips -- does not fail -- when the switch names the other side.
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+      && needs.gate.outputs.authority == 'github'
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
