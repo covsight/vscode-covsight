@@ -13,8 +13,12 @@ Three example `.cdb` coverage databases for exploring the CovSight extension:
 Drag any `.cdb` file onto VS Code, or double-click it in the Explorer panel.
 CovSight will open a coverage dashboard directly in the editor tab.
 
+Each database has a verification plan beside it (`.testplan`). Open the database first, then the
+plan: every row shows the coverage it names.
+
 ## Regenerating
 
 ```sh
-node examples/gen-examples.mjs
+pip install covsight-core
+python examples/gen-examples.py
 ```

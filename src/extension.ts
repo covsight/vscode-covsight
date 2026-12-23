@@ -136,7 +136,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             return;
         }
 
-        await manager.refreshDatabase(dbPath);
+        if (!await manager.refreshDatabase(dbPath)) {
+            return;
+        }
         if (manager.getActiveDatabasePath() === dbPath) {
             publishActiveCoverage();
             testplanTreeProvider.refresh();

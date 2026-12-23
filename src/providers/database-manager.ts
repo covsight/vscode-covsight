@@ -28,17 +28,30 @@ export class DatabaseManager implements vscode.Disposable {
         );
     }
 
+    /**
+     * Opens a database and makes it the active one.
+     *
+     * Throws the library's message when the file can't be read, for callers that
+     * have a place to show it. The active database then stays as it was.
+     */
+    async loadDatabase(dbPath: string): Promise<MemUCIS> {
+        const wasOpen = this.ncdbManager.isOpen(dbPath);
+        if (!wasOpen) {
+            await this.ncdbManager.openDatabase(dbPath);
+        }
+        this.ncdbManager.setActiveDatabase(dbPath);
+        const database = this.ncdbManager.getActiveDatabase();
+        if (!database) {
+            throw new Error(`Database was closed while it was being opened: ${dbPath}`);
+        }
+        vscode.window.showInformationMessage(`${wasOpen ? 'Database already open' : 'Opened database'}: ${path.basename(dbPath)}`);
+        return database;
+    }
+
+    /** Opens a database; a failure is shown as a notification and returns false. */
     async openDatabase(dbPath: string): Promise<boolean> {
         try {
-            if (this.ncdbManager.isOpen(dbPath)) {
-                this.ncdbManager.setActiveDatabase(dbPath);
-                vscode.window.showInformationMessage(`Database already open: ${path.basename(dbPath)}`);
-                return true;
-            }
-
-            await this.ncdbManager.openDatabase(dbPath);
-            this.ncdbManager.setActiveDatabase(dbPath);
-            vscode.window.showInformationMessage(`Opened database: ${path.basename(dbPath)}`);
+            await this.loadDatabase(dbPath);
             return true;
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
@@ -51,13 +64,15 @@ export class DatabaseManager implements vscode.Disposable {
         this.ncdbManager.closeDatabase(dbPath);
     }
 
-    async refreshDatabase(dbPath: string): Promise<void> {
+    /** Reads an open database again; a failure is shown as a notification and returns false. */
+    async refreshDatabase(dbPath: string): Promise<boolean> {
         try {
             await this.ncdbManager.refreshDatabase(dbPath);
+            return true;
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            vscode.window.showErrorMessage(message);
-            throw err;
+            vscode.window.showErrorMessage(`${message}. The views still show what was read before.`);
+            return false;
         }
     }
 

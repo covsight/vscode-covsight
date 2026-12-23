@@ -1,7 +1,10 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { MemUCIS } from '@covsight/core';
 import { DatabaseManager } from './database-manager.js';
 import { buildDashboardHtml } from '../views/coverage-dashboard.js';
+import { renderOpenError } from '../views/html/open-error.js';
+import { escapeHtml } from '../views/html/dashboard.js';
 
 /**
  * Custom read-only editor for `.cdb` files.
@@ -29,16 +32,12 @@ export class CdbEditorProvider implements vscode.CustomReadonlyEditorProvider<vs
 
         webviewPanel.webview.html = loadingHtml(dbName);
 
-        // openDatabase already sets the active database on success
-        const ok = await this.manager.openDatabase(dbPath);
-        if (!ok) {
-            webviewPanel.webview.html = errorHtml(dbName);
-            return;
-        }
-
-        const ucis = this.manager.getActiveDatabase();
-        if (!ucis) {
-            webviewPanel.webview.html = errorHtml(dbName);
+        // loadDatabase also makes it the active database
+        let ucis: MemUCIS;
+        try {
+            ucis = await this.manager.loadDatabase(dbPath);
+        } catch (err) {
+            webviewPanel.webview.html = renderOpenError(dbName, err instanceof Error ? err.message : String(err));
             return;
         }
 
@@ -59,13 +58,4 @@ export class CdbEditorProvider implements vscode.CustomReadonlyEditorProvider<vs
 function loadingHtml(name: string): string {
     return `<!DOCTYPE html><html><body style="font-family:var(--vscode-font-family);padding:20px">
 <p>Loading <strong>${escapeHtml(name)}</strong>…</p></body></html>`;
-}
-
-function errorHtml(name: string): string {
-    return `<!DOCTYPE html><html><body style="font-family:var(--vscode-font-family);padding:20px;color:var(--vscode-errorForeground)">
-<p>Failed to open <strong>${escapeHtml(name)}</strong>. Check the Output panel for details.</p></body></html>`;
-}
-
-function escapeHtml(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

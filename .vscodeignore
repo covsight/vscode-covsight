@@ -16,5 +16,5 @@ DESIGN.md
 vscode-extension-naming.md
 ivpm.yaml
 packages/
-examples/gen-examples.mjs
+examples/gen-examples.py
 examples/*.code-workspace

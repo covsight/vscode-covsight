@@ -265,7 +265,7 @@ function coverageClass(percentage: number): string {
     return 'cov-red';
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
     return value
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
