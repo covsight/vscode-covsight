@@ -15,7 +15,14 @@ import { escapeHtml } from '../views/html/dashboard.js';
 export class CdbEditorProvider implements vscode.CustomReadonlyEditorProvider<vscode.CustomDocument> {
     static readonly viewType = 'covsight.cdbEditor';
 
+    private readonly panels = new Map<string, vscode.WebviewPanel>();
+
     constructor(private readonly manager: DatabaseManager) {}
+
+    /** The page the tab of this file shows now, or undefined when it has no tab. */
+    currentHtml(dbPath: string): string | undefined {
+        return this.panels.get(dbPath)?.webview.html;
+    }
 
     openCustomDocument(uri: vscode.Uri): vscode.CustomDocument {
         return { uri, dispose: () => {} };
@@ -29,6 +36,13 @@ export class CdbEditorProvider implements vscode.CustomReadonlyEditorProvider<vs
         webviewPanel.webview.options = { enableScripts: false };
         const dbPath = document.uri.fsPath;
         const dbName = path.basename(dbPath);
+
+        this.panels.set(dbPath, webviewPanel);
+        webviewPanel.onDidDispose(() => {
+            if (this.panels.get(dbPath) === webviewPanel) {
+                this.panels.delete(dbPath);
+            }
+        });
 
         webviewPanel.webview.html = loadingHtml(dbName);
 

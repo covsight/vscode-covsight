@@ -414,7 +414,7 @@
     "test": "node --experimental-vm-modules node_modules/.bin/jest --passWithNoTests",
     "test:watch": "node --experimental-vm-modules node_modules/.bin/jest --watch",
     "test:coverage": "node --experimental-vm-modules node_modules/.bin/jest --coverage",
-    "test:integration": "node ./dist/test/runTest.js",
+    "test:integration": "node test/vscode/run.cjs",
     "lint": "eslint src --ext ts",
     "package": "vsce package"
   },

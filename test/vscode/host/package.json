@@ -1,0 +1,7 @@
+{
+  "name": "covsight-test-host",
+  "publisher": "covsight",
+  "version": "0.0.0",
+  "description": "Empty. VS Code runs a test only with an extension under development; CovSight itself is installed from the .vsix.",
+  "engines": { "vscode": "^1.88.0" }
+}

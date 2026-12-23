@@ -1,0 +1,129 @@
+// Runs inside VS Code, against the installed .vsix. See run.cjs.
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const vscode = require('vscode');
+
+const file = (name) => path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, name);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(what, read) {
+    for (let i = 0; i < 100; i++) {
+        const value = await read();
+        if (value) {
+            return value;
+        }
+        await sleep(100);
+    }
+    throw new Error(`Timed out waiting for ${what}`);
+}
+
+/** Every row of a tree view: its label, the text beside it and its icon. */
+async function rows(tree, node) {
+    const found = [];
+    for (const child of (await tree.getChildren(node)) ?? []) {
+        const item = await tree.getTreeItem(child);
+        found.push({ label: item.label, text: item.description, icon: item.iconPath?.id, tooltip: item.tooltip });
+        found.push(...await rows(tree, child));
+    }
+    return found;
+}
+
+async function openInTab(shown, name) {
+    await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file(name)));
+    return until(`the page of ${name}`, () => {
+        const html = shown.editorHtml(file(name));
+        return html && !html.includes('Loading <strong>') ? html : undefined;
+    });
+}
+
+async function screenshot(name) {
+    const dir = process.env.COVSIGHT_SCREENSHOTS;
+    if (dir) {
+        await sleep(3000);
+        fs.mkdirSync(dir, { recursive: true });
+        execFileSync('import', ['-window', 'root', path.join(dir, `${name}.png`)]);
+    }
+}
+
+const tests = {
+    async 'the installed package is the one that runs'(shown, extension) {
+        assert.equal(extension.packageJSON.version, process.env.COVSIGHT_EXPECT_VERSION);
+        const dir = fs.realpathSync(process.env.COVSIGHT_EXTENSIONS_DIR);
+        assert.ok(fs.realpathSync(extension.extensionPath).startsWith(dir), extension.extensionPath);
+        if (process.env.COVSIGHT_EXPECT_VSCODE) {
+            assert.equal(vscode.version, process.env.COVSIGHT_EXPECT_VSCODE);
+        }
+    },
+
+    async "a database written by today's tools shows its counts and its tests"(shown) {
+        const html = await openInTab(shown, 'new.cdb');
+        assert.match(html, /1 \/ 2 bins covered \(50%\)/);
+        assert.match(html, /<td>t_pass<\/td>\s*<td>OK<\/td>/);
+        assert.match(html, /<td>t_fail<\/td>\s*<td>FATAL<\/td>/);
+
+        const tree = await rows(shown.coverageTree);
+        assert.deepEqual(tree.map((row) => [row.label, row.text]), [['cp', '50%']]);
+        assert.match(tree[0].tooltip, /1\/2/);
+
+        await vscode.commands.executeCommand('covsight.showDashboard');
+        assert.match(await until('the dashboard', () => shown.dashboardHtml()), /1 \/ 2 bins covered \(50%\)/);
+        await vscode.commands.executeCommand('workbench.action.closeEditorsInOtherGroups');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await openInTab(shown, 'new.cdb');
+        await vscode.commands.executeCommand('covsight.coverage.focus');
+        await screenshot('new');
+    },
+
+    async 'a plan row with a wrong path is an error, the others are measured'(shown) {
+        await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('wrong-path.testplan')));
+        const tree = await rows(shown.testplanTree);
+        const row = (label) => tree.find((candidate) => candidate.label === label);
+        assert.equal(row('measured')?.text, '50%');
+        assert.notEqual(row('measured').icon, 'error');
+        assert.match(row('misspelled')?.text, /not in the database: no\.such\.point/);
+        assert.equal(row('misspelled').icon, 'error');
+    },
+
+    async 'every row of an example plan is measured'(shown) {
+        assert.match(await openInTab(shown, 'uart_ctrl.cdb'), /15 \/ 19 bins covered/);
+        await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('uart_ctrl.testplan')));
+        const measured = (await rows(shown.testplanTree)).filter((row) => /%$/.test(row.text ?? ''));
+        assert.ok(measured.length > 0);
+        assert.deepEqual((await rows(shown.testplanTree)).filter((row) => ['error', 'warning'].includes(row.icon)), []);
+        await vscode.commands.executeCommand('covsight.showDashboard');
+        assert.match(await until('the plan in the dashboard', () => shown.dashboardHtml()), /Testplan Closure/);
+        await vscode.commands.executeCommand('covsight.testplan.focus');
+        await screenshot('plan');
+    },
+
+    async 'a file that is not a database says so in its tab'(shown) {
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        const html = await openInTab(shown, 'not-a-database.cdb');
+        assert.match(html, /Could not open <strong>not-a-database\.cdb<\/strong>/);
+        assert.match(html, /zip/i);
+        assert.doesNotMatch(html, /bins covered/);
+        await screenshot('not-a-database');
+    },
+};
+
+exports.run = async () => {
+    const extension = vscode.extensions.getExtension('covsight.covsight');
+    assert.ok(extension, 'CovSight is not installed');
+    const shown = await extension.activate();
+    console.log(`VS Code ${vscode.version}, CovSight ${extension.packageJSON.version}`);
+    let failed = 0;
+    for (const [name, test] of Object.entries(tests)) {
+        try {
+            await test(shown, extension);
+            console.log(`  ok    ${name}`);
+        } catch (err) {
+            failed++;
+            console.error(`  FAIL  ${name}\n${err.stack}`);
+        }
+    }
+    if (failed > 0) {
+        throw new Error(`${failed} of ${Object.keys(tests).length} tests failed`);
+    }
+};

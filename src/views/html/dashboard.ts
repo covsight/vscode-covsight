@@ -153,7 +153,7 @@ export function renderHistorySection(historyNodes: HistoryNode[]): string {
 
     return `
 <section class="section">
-    <h2>History</h2>
+    <h2>Tests</h2>
     <table>
         <thead>
             <tr><th>Name</th><th>Status</th><th>Date</th><th>CPU Time</th></tr>

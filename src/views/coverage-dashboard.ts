@@ -1,9 +1,9 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { MemUCIS } from '@covsight/core';
+import { HistoryNodeKind, MemUCIS } from '@covsight/core';
 import { computeAggregateStats, computeStatsByType, getUncoveredHotspots, FilterOptions, TestpointCoverage } from '../model/index.js';
 import { DatabaseManager } from '../providers/database-manager.js';
-import { renderByTypeTable, renderHotspotsTable, renderSummaryBar, renderTestplanClosure } from './html/dashboard.js';
+import { renderByTypeTable, renderHistorySection, renderHotspotsTable, renderSummaryBar, renderTestplanClosure } from './html/dashboard.js';
 import { WebviewPanelManager } from './webview-base.js';
 
 export class CoverageDashboard extends WebviewPanelManager {
@@ -31,6 +31,11 @@ export class CoverageDashboard extends WebviewPanelManager {
         this.showPanel(html, `Coverage: ${dbName}`);
     }
 
+    /** The page the panel shows now, or undefined when it is closed. */
+    currentHtml(): string | undefined {
+        return this.panel?.webview.html;
+    }
+
     update(data: unknown): void {
         void data;
     }
@@ -50,6 +55,8 @@ export function buildDashboardHtml(
     const byType = computeStatsByType(ucis, opts);
     const hotspots = getUncoveredHotspots(ucis, opts, 20);
     const goal = opts.coverageGoal;
+    const tests = Array.from({ length: ucis.numHistoryNodes() }, (_, i) => ucis.historyNode(i))
+        .filter((node) => node.kind === HistoryNodeKind.TEST);
 
     const content = `
 <h1>Coverage Dashboard — ${escapeHtml(path.basename(dbName))}</h1>
@@ -60,7 +67,8 @@ export function buildDashboardHtml(
 ${renderSummaryBar(overall)}
 ${renderByTypeTable(byType)}
 ${renderHotspotsTable(hotspots, 20)}
-${renderTestplanClosure(testpointCoverages)}`;
+${renderTestplanClosure(testpointCoverages)}
+${renderHistorySection(tests)}`;
 
     return wrapHtml(content);
 }

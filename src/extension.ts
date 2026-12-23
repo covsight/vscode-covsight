@@ -21,7 +21,15 @@ import { CoverageDashboard } from './views/coverage-dashboard.js';
 import { CoverageDetailPanel } from './views/coverage-detail-panel.js';
 import { TestplanPanel } from './views/testplan-panel.js';
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+/** What the views show, read-only. For the test in test/vscode; not a stable API. */
+export interface ShownViews {
+    coverageTree: vscode.TreeDataProvider<CoverageNode>;
+    testplanTree: vscode.TreeDataProvider<TestplanNode>;
+    editorHtml(dbPath: string): string | undefined;
+    dashboardHtml(): string | undefined;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<ShownViews> {
     console.log('CovSight Explorer is now active');
 
     const discovery = new DatabaseDiscovery(context);
@@ -35,6 +43,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const testplanDiscovery = new TestplanDiscovery(context);
     const testplanManager = new TestplanManager();
     const testplanTreeProvider = new TestplanTreeProvider(testplanManager, manager);
+    const cdbEditorProvider = new CdbEditorProvider(manager);
     const testplanPanel = TestplanPanel.getInstance(context);
 
     const publishActiveCoverage = (): void => {
@@ -78,7 +87,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         { dispose: () => discovery.deactivate() },
         vscode.window.registerCustomEditorProvider(
             CdbEditorProvider.viewType,
-            new CdbEditorProvider(manager),
+            cdbEditorProvider,
             { webviewOptions: { retainContextWhenHidden: true } },
         ),
     );
@@ -377,6 +386,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     );
 
     console.log('CovSight Explorer ready!');
+
+    return {
+        coverageTree: coverageTreeProvider,
+        testplanTree: testplanTreeProvider,
+        editorHtml: (dbPath) => cdbEditorProvider.currentHtml(dbPath),
+        dashboardHtml: () => dashboard.currentHtml(),
+    };
 }
 
 export function deactivate(): void {

@@ -1,0 +1,9 @@
+name: A plan with one good row and one wrong path
+format_version: "1.0"
+testpoints:
+  - name: measured
+    status: in_progress
+    coverage: [{ type: coverpoint, path: cp }]
+  - name: misspelled
+    status: in_progress
+    coverage: [{ type: coverpoint, path: no.such.point }]

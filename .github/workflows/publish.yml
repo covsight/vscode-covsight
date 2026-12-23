@@ -90,6 +90,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Test the packaged extension in VS Code
+        run: xvfb-run -a npm run test:integration
+
       - name: Publish to VS Code Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
