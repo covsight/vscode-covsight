@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [0.2.1] — Unreleased
+## [0.2.1] — 2026-12-23
 
 Opens the databases that today's CovSight tools write, and no longer reports
 something as covered when it was not measured. Percentages can differ from 0.2.0
