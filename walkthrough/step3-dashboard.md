@@ -5,6 +5,7 @@ The dashboard gives you a quick overview of coverage quality:
 - **Overall Coverage Bar** — total bins covered vs. goal
 - **Per-Type Breakdown** — coverage split by scope type (toggle, branch, coverpoint, etc.)
 - **Uncovered Hotspots** — the bins with the lowest hit counts that are not yet covered
+- **Tests** — each test in the database with its status
 
 Open the dashboard from the Coverage Hierarchy panel toolbar or with `CovSight: Show Coverage Dashboard`.
 

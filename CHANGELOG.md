@@ -6,7 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [0.2.0] — Unreleased
+## [0.2.1] — Unreleased
+
+Opens the databases that today's CovSight tools write, and no longer reports
+something as covered when it was not measured. Percentages can differ from 0.2.0
+for the reasons below.
+
+#### Added
+- The dashboard lists the tests in the database, each with its status. A test
+  without a recorded status is shown as `unknown`, not as passed.
+- A `.cdb` file that can't be read shows the reason in its editor tab.
+
+#### Changed
+- Built on the released `@covsight/core` 0.3.5.
+- The example databases are in the layout current tools write, and every row of
+  the three example testplans matches its database.
+- The testplan view updates when the coverage goal or the bin settings change.
+
+#### Fixed
+- Excluded bins are no longer counted in totals or listed as uncovered.
+- A testplan row whose coverage path is not in the database is an error that names
+  the path. Neither the row nor a goal above it is met.
+- An item with no bins to cover has nothing to measure; it was shown as 100%.
+- Coverage just below the goal, such as 999 of 1000 bins, is no longer rounded up
+  to 100% and met.
+- Two testplan rows with the same name each show their own coverage. The second one
+  used to show the coverage of the first.
+
+---
+
+## [0.2.0] — 2026-05-17
 
 ### Complete rewrite — CovSight NCDB backend
 

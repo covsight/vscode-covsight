@@ -48,7 +48,7 @@ The *Coverage Hierarchy* panel (Explorer sidebar) shows the full scope tree.
 | `git-branch` | Branch / Condition / Expression |
 | `symbol-enum` | FSM states / transitions |
 
-Each node shows a **coverage percentage** (covered bins / total bins). The icon color reflects status: green = met, orange = partial, red = none.
+Each node shows a **coverage percentage** (covered bins / total bins). The icon color reflects status: green = goal met, red = not met, no color = nothing to measure. Excluded bins are not counted.
 
 ### Filter Commands
 
@@ -116,6 +116,8 @@ testpoints:
 
 Paths support `*` as a wildcard for a single scope segment (e.g. `top.*.reset_cg`).
 
+A path that matches nothing in the open database is shown as an error that names the path. That testpoint, and any goal above it, is not met.
+
 ### Testpoint Status
 
 | Status | Meaning |
@@ -136,6 +138,7 @@ Sections:
 - **By Type** — coverage percentage per scope type
 - **Hotspots** — lowest-hit uncovered bins (most actionable gaps)
 - **Testplan Closure** — per-testpoint coverage percentage (when a testplan is loaded)
+- **Tests** — each test in the database with its status, date and CPU time; `unknown` means that the database has no status for the test
 
 ---
 

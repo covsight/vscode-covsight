@@ -2,7 +2,7 @@
   "name": "covsight",
   "displayName": "CovSight",
   "description": "Navigate and understand functional coverage data from UCIS NCDB databases",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "covsight",
   "repository": {
     "type": "git",
