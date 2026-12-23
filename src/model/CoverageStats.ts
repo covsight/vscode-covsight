@@ -1,4 +1,4 @@
-import { CoverTypeT, type MemUCIS, Scope, ScopeTypeT, dfsScopes } from '@covsight/core';
+import { type CoverItem, CoverTypeT, type MemUCIS, Scope, ScopeTypeT, dfsScopes } from '@covsight/core';
 
 /**
  * User-configurable switches that affect aggregate coverage calculations.
@@ -24,8 +24,35 @@ export const DEFAULT_FILTER_OPTIONS: FilterOptions = {
 export interface ScopeStats {
   covered: number;
   total: number;
+  /** Rounded for display. 100 only when every bin is covered; 0 when there are none. */
   percentage: number;
+  /** Never true when there is nothing to measure or when {@link problems} has entries. */
   isMet: boolean;
+  /** Why part of this could not be measured, one line each. Absent when all of it was. */
+  problems?: string[];
+}
+
+/** Shown in place of a percentage when no bins are left to count. */
+export const NOTHING_TO_MEASURE = 'nothing to measure';
+
+/**
+ * Derives percentage and pass/fail state from counts. Every view goes through
+ * here, so that 0 of 0 bins can't be reported as met in one of them.
+ */
+export function makeStats(covered: number, total: number, coverageGoal: number, problems: string[] = []): ScopeStats {
+  const exact = total === 0 ? 0 : (covered / total) * 100;
+  const stats: ScopeStats = {
+    covered,
+    total,
+    percentage: covered < total ? Math.min(99, Math.round(exact)) : Math.round(exact),
+    isMet: total > 0 && problems.length === 0 && exact >= coverageGoal,
+  };
+  return problems.length > 0 ? { ...stats, problems } : stats;
+}
+
+/** Formats the percentage, or says that there is nothing to measure. */
+export function formatPercentage(stats: ScopeStats): string {
+  return stats.total === 0 ? NOTHING_TO_MEASURE : `${stats.percentage}%`;
 }
 
 /**
@@ -47,8 +74,8 @@ export interface UncoveredBin {
 /**
  * Computes coverage for items directly owned by one scope.
  *
- * IGNOREBIN and ILLEGALBIN items are skipped when the corresponding filter flag
- * is enabled. Bins with {@code atLeast === 0} are treated as already covered,
+ * Excluded items are always skipped; IGNOREBIN and ILLEGALBIN items when the
+ * corresponding filter flag is enabled. Bins with {@code atLeast === 0} are treated as already covered,
  * which matches UCIS semantics for always-satisfied goals.
  *
  * @param scope Scope whose local cover items should be counted.
@@ -61,8 +88,7 @@ export function computeScopeStats(scope: Scope, opts: FilterOptions): ScopeStats
 /**
  * Computes coverage for a scope and all descendant scopes.
  *
- * Empty aggregates are reported as 100% so container scopes with no applicable
- * bins are considered satisfied instead of failing due to divide-by-zero.
+ * An aggregate without bins is not met: there is nothing to measure.
  *
  * @param scope Root scope of the aggregate subtree.
  * @param opts Filtering rules and coverage goal thresholds.
@@ -113,7 +139,7 @@ export function getUncoveredHotspots(ucis: MemUCIS, opts: FilterOptions, limit: 
   for (const scope of dfsScopes(ucis)) {
     const scopePath = getScopePath(scope);
     for (const item of scope.coverItems()) {
-      if (isFiltered(item.coverType, opts) || item.data.atLeast === 0n || item.data.count >= item.data.atLeast) {
+      if (!isCounted(item, opts) || isCovered(item)) {
         continue;
       }
       hotspots.push({
@@ -141,7 +167,8 @@ export function getUncoveredHotspots(ucis: MemUCIS, opts: FilterOptions, limit: 
  * Checks whether a scope should remain visible under the selected filter mode.
  *
  * Covered/uncovered decisions are based on aggregate subtree statistics so parent
- * nodes stay visible when any descendant keeps the subtree below goal.
+ * nodes stay visible when any descendant keeps the subtree below goal. A scope
+ * with nothing to measure is neither covered nor uncovered.
  *
  * @param scope Scope to evaluate.
  * @param filter Requested hierarchy filter mode.
@@ -153,6 +180,9 @@ export function scopePassesFilter(scope: Scope, filter: CoverageFilter, opts: Fi
   }
 
   const stats = computeAggregateStats(scope, opts);
+  if (stats.total === 0) {
+    return false;
+  }
   return filter === 'covered' ? stats.isMet : !stats.isMet;
 }
 
@@ -184,11 +214,11 @@ function accumulateScopeItems(scope: Scope, opts: FilterOptions): { covered: num
   const result = { covered: 0, total: 0 };
 
   for (const item of scope.coverItems()) {
-    if (isFiltered(item.coverType, opts)) {
+    if (!isCounted(item, opts)) {
       continue;
     }
     result.total += 1;
-    if (item.data.atLeast === 0n || item.data.count >= item.data.atLeast) {
+    if (isCovered(item)) {
       result.covered += 1;
     }
   }
@@ -197,21 +227,21 @@ function accumulateScopeItems(scope: Scope, opts: FilterOptions): { covered: num
 }
 
 function buildStats(value: { covered: number; total: number }, opts: FilterOptions): ScopeStats {
-  const percentage = value.total === 0 ? 100 : Math.round((value.covered / value.total) * 100);
-  return {
-    covered: value.covered,
-    total: value.total,
-    percentage,
-    isMet: percentage >= opts.coverageGoal,
-  };
+  return makeStats(value.covered, value.total, opts.coverageGoal);
 }
 
-function isFiltered(coverType: number, opts: FilterOptions): boolean {
-  if ((coverType & CoverTypeT.IGNOREBIN) !== 0 && opts.excludeIgnoredBins) {
-    return true;
+/** Whether an item counts towards coverage: not excluded, and not of a type the settings leave out. */
+export function isCounted(item: CoverItem, opts: FilterOptions): boolean {
+  if (item.isExcluded()) {
+    return false;
   }
-  if ((coverType & CoverTypeT.ILLEGALBIN) !== 0 && opts.excludeIllegalBins) {
-    return true;
+  if ((item.coverType & CoverTypeT.IGNOREBIN) !== 0 && opts.excludeIgnoredBins) {
+    return false;
   }
-  return false;
+  return (item.coverType & CoverTypeT.ILLEGALBIN) === 0 || !opts.excludeIllegalBins;
+}
+
+/** Whether an item reached its goal. A goal of 0 is always reached. */
+export function isCovered(item: CoverItem): boolean {
+  return item.data.atLeast === 0n || item.data.count >= item.data.atLeast;
 }

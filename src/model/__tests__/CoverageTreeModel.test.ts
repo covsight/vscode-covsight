@@ -61,7 +61,7 @@ describe('CoverageTreeModel', () => {
     expect(CoverageTreeModel.getScopePath(top)).toBe('top');
     expect(CoverageTreeModel.getScopePath(cp)).toBe('top.cg1.cp1');
     expect(CoverageTreeModel.getNodeDescription(rootNode)).toBe('50%');
-    expect(CoverageTreeModel.getNodeDescription({ ...rootNode, stats: { covered: 0, total: 0, percentage: 100, isMet: true } })).toBe('100%');
+    expect(CoverageTreeModel.getNodeDescription({ ...rootNode, stats: { covered: 0, total: 0, percentage: 0, isMet: false } })).toBe('nothing to measure');
     expect(rootNode.nodeId).toBe(CoverageTreeModel.getScopePath(top));
     expect(rootNode.nodeId).not.toBe(childNode.nodeId);
     expect(model.getRoots('all')[0]?.nodeId).toBe(rootNode.nodeId);

@@ -12,8 +12,8 @@ export function renderTestpointDetail(node: TestplanNode, coverage: TestpointCov
                 <td>${binding.matchedScopes.length}</td>
                 <td>${binding.stats.covered}</td>
                 <td>${binding.stats.total}</td>
-                <td>${binding.stats.percentage}%</td>
-                <td class="${binding.stats.isMet ? 'pass-text' : (binding.stats.percentage > 0 ? 'warn-text' : 'fail-text')}">${binding.stats.isMet ? 'Met' : (binding.stats.percentage > 0 ? 'Partial' : 'Missing')}</td>
+                <td>${binding.stats.problems ? '—' : `${binding.stats.percentage}%`}</td>
+                <td class="${binding.stats.isMet ? 'pass-text' : (binding.stats.percentage > 0 ? 'warn-text' : 'fail-text')}">${binding.stats.problems ? escapeHtml(binding.stats.problems.join('; ')) : binding.stats.isMet ? 'Met' : (binding.stats.percentage > 0 ? 'Partial' : 'Missing')}</td>
             </tr>`).join('')
         : testpoint.coverage.map((binding) => `
             <tr>
@@ -63,7 +63,7 @@ export function renderTestpointDetail(node: TestplanNode, coverage: TestpointCov
             <thead>
                 <tr><th>Type</th><th>Path</th><th>Matches</th><th>Covered</th><th>Total</th><th>Percent</th><th>Status</th></tr>
             </thead>
-            <tbody>${coverageRows || '<tr><td colspan="7" class="empty-message">No coverage bindings.</td></tr>'}
+            <tbody>${coverageRows || '<tr><td colspan="7" class="empty-message">No coverage bindings: nothing to measure.</td></tr>'}
             </tbody>
         </table>
     </section>

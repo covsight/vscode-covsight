@@ -157,20 +157,20 @@ export async function resolveImports(
 /**
  * Flattens top-level and nested testpoints into a single list.
  *
- * Testpoints are de-duplicated by name so a testpoint referenced from multiple
- * places appears once in downstream coverage calculations.
+ * A testpoint object referenced from several places appears once. Two rows that
+ * share a name are two rows: dropping one would show the other's coverage for it.
  *
  * @param plan Parsed plan to traverse.
  */
 export function flattenTestpoints(plan: ParsedTestplan): Testpoint[] {
   const result: Testpoint[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<Testpoint>();
 
   const add = (testpoint: Testpoint): void => {
-    if (seen.has(testpoint.name)) {
+    if (seen.has(testpoint)) {
       return;
     }
-    seen.add(testpoint.name);
+    seen.add(testpoint);
     result.push(testpoint);
   };
 

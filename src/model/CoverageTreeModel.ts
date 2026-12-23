@@ -1,5 +1,5 @@
 import { MemUCIS, Scope, ScopeTypeT } from '@covsight/core';
-import { CoverageFilter, FilterOptions, ScopeStats, computeAggregateStats, scopePassesFilter } from './CoverageStats.js';
+import { CoverageFilter, FilterOptions, ScopeStats, computeAggregateStats, formatPercentage, scopePassesFilter } from './CoverageStats.js';
 
 /**
  * View-model node used by the coverage hierarchy tree.
@@ -60,7 +60,7 @@ export class CoverageTreeModel {
    * Formats the compact description shown beside a hierarchy node label.
    */
   static getNodeDescription(node: CoverageNode): string {
-    return `${node.stats.percentage}%`;
+    return formatPercentage(node.stats);
   }
 
   /**
@@ -97,7 +97,7 @@ export class CoverageTreeModel {
   static getTooltip(node: CoverageNode): string {
     const scopePath = CoverageTreeModel.getScopePath(node.scope) || node.label;
     return `path: ${scopePath}
-covered: ${node.stats.covered}/${node.stats.total} (${node.stats.percentage}%)`;
+covered: ${node.stats.covered}/${node.stats.total} (${formatPercentage(node.stats)})`;
   }
 
   private buildNode(scope: Scope): CoverageNode {

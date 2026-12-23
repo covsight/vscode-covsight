@@ -1,6 +1,6 @@
-import { ScopeStats } from './CoverageStats.js';
+import { ScopeStats, formatPercentage, makeStats } from './CoverageStats.js';
 import { Goal, ParsedTestplan, Testpoint, TestpointStatus, computeGoalStatus } from './TestplanModel.js';
-import { TestpointCoverage } from './TestplanLinkage.js';
+import { TestpointCoverage, hasMissingPath, sumStats } from './TestplanLinkage.js';
 
 /**
  * Tree node categories used by the testplan explorer.
@@ -65,11 +65,26 @@ export class TestplanTreeModel {
   }
 
   /**
+   * Picks the icon of a node: an error when a coverage path is not in the
+   * database, a warning when there was nothing to measure, else its status.
+   */
+  static getIcon(node: TestplanNode): string {
+    if (node.stats?.problems) {
+      return hasMissingPath(node.stats) ? 'error' : 'warning';
+    }
+    return TestplanTreeModel.getIconForStatus(node.status);
+  }
+
+  /**
    * Formats the compact description shown beside each node label.
    */
   static getNodeDescription(node: TestplanNode): string {
+    const problems = node.stats?.problems;
+    if (problems) {
+      return problems.length > 1 ? `${problems[0]} (+${problems.length - 1} more)` : problems[0]!;
+    }
     if (node.kind === 'testpoint') {
-      return node.stats ? `${node.stats.percentage}%` : node.status;
+      return node.stats ? formatPercentage(node.stats) : node.status;
     }
     return node.status;
   }
@@ -84,7 +99,7 @@ status: ${node.status}`;
     }
     return `${node.label}
 status: ${node.status}
-covered: ${node.stats.covered}/${node.stats.total} (${node.stats.percentage}%)`;
+covered: ${node.stats.covered}/${node.stats.total} (${formatPercentage(node.stats)})${(node.stats.problems ?? []).map((problem) => `\n${problem}`).join('')}`;
   }
 
   private buildChildren(detail: Goal | ParsedTestplan, parentId: string): TestplanNode[] {
@@ -119,23 +134,20 @@ covered: ${node.stats.covered}/${node.stats.total} (${node.stats.percentage}%)`;
 
   private computeGoalStats(goal: Goal): ScopeStats {
     const allTestpoints = collectGoalTestpoints(goal);
-    const stats = allTestpoints
-      .map((testpoint) => this.findCoverage(testpoint)?.aggregateStats)
-      .filter((entry): entry is ScopeStats => entry !== undefined && entry !== null);
+    const entries = allTestpoints.flatMap((testpoint) => {
+      const stats = this.findCoverage(testpoint)?.aggregateStats;
+      return stats ? [{ name: testpoint.name, stats }] : [];
+    });
 
-    const total = stats.reduce((sum, entry) => sum + entry.total, 0);
-    const covered = stats.reduce((sum, entry) => sum + entry.covered, 0);
-    const percentage = total === 0 ? 100 : Math.round((covered / total) * 100);
-    return {
-      covered,
-      total,
-      percentage,
-      isMet: percentage >= 100,
-    };
+    const counts = sumStats(entries.map((entry) => entry.stats));
+    const problems = entries.flatMap((entry) => (entry.stats.problems ?? []).map((problem) => `${entry.name}: ${problem}`));
+    return makeStats(counts.covered, counts.total, 100, problems);
   }
 
   private findCoverage(testpoint: Testpoint): TestpointCoverage | undefined {
-    return this.coverages?.find((coverage) => coverage.testpoint === testpoint || coverage.testpoint.name === testpoint.name);
+    // Names may repeat in different goals, so the row itself comes first.
+    return this.coverages?.find((coverage) => coverage.testpoint === testpoint)
+      ?? this.coverages?.find((coverage) => coverage.testpoint.name === testpoint.name);
   }
 }
 

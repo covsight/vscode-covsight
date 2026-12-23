@@ -1,5 +1,5 @@
 import { CoverTypeT, HistoryNode, ScopeTypeT, TestStatusT } from '@covsight/core';
-import { ScopeStats, TestpointCoverage, UncoveredBin } from '../../model/index.js';
+import { ScopeStats, TestpointCoverage, UncoveredBin, formatPercentage } from '../../model/index.js';
 
 export function renderSummaryBar(stats: ScopeStats): string {
     const percentage = clampPercentage(stats.percentage);
@@ -11,7 +11,7 @@ export function renderSummaryBar(stats: ScopeStats): string {
     <div class="summary-bar">
         <div class="summary-fill ${cls}" style="width: ${percentage}%"></div>
     </div>
-    <p>${stats.covered} / ${stats.total} bins covered (${stats.percentage}%)</p>
+    <p>${stats.covered} / ${stats.total} bins covered (${formatPercentage(stats)})</p>
 </section>`;
 }
 
@@ -97,15 +97,17 @@ export function renderTestplanClosure(coverages: TestpointCoverage[]): string {
         .slice()
         .sort((lhs, rhs) => lhs.testpoint.name.localeCompare(rhs.testpoint.name))
         .map((coverage) => {
-            const cls = coverageClass(coverage.aggregateStats.percentage);
+            const cls = coverage.aggregateStats.problems ? 'cov-red' : coverageClass(coverage.aggregateStats.percentage);
             const label = coverage.aggregateStats.isMet ? 'Met'
                 : coverage.aggregateStats.percentage > 0 ? 'At Risk' : 'Missing';
             const pct = clampPercentage(coverage.aggregateStats.percentage);
+            const problems = coverage.aggregateStats.problems;
+            const text = problems ? escapeHtml(problems.join('; ')) : `${coverage.aggregateStats.percentage}% (${label})`;
             return `
         <tr>
             <td>${escapeHtml(coverage.testpoint.name)}</td>
             <td>${escapeHtml(coverage.testpoint.status)}</td>
-            <td><span class="mini-bar-wrap"><span class="mini-bar ${cls}" style="width:${pct}%"></span></span><span class="${cls.replace('cov-', 'cov-text-')}">${coverage.aggregateStats.percentage}% (${label})</span></td>
+            <td><span class="mini-bar-wrap"><span class="mini-bar ${cls}" style="width:${pct}%"></span></span><span class="${cls.replace('cov-', 'cov-text-')}">${text}</span></td>
             <td>${escapeHtml(coverage.testpoint.description ?? '')}</td>
         </tr>`;
         })

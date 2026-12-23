@@ -1,10 +1,12 @@
-import { CoverTypeT, MemUCIS, ScopeTypeT, SourceInfo } from '@covsight/core';
+import { CoverFlagsT, CoverTypeT, MemUCIS, ScopeTypeT, SourceInfo } from '@covsight/core';
 import {
+  type CoverageFilter,
   DEFAULT_FILTER_OPTIONS,
   computeAggregateStats,
   computeScopeStats,
   computeStatsByType,
   getUncoveredHotspots,
+  makeStats,
   scopePassesFilter,
 } from '../CoverageStats';
 import {
@@ -53,7 +55,7 @@ describe('CoverageStats', () => {
 
     it('filters IGNOREBIN and ILLEGALBIN according to the options', () => {
       const cp = getCoverpoint(buildDbWithSpecialBins());
-      expect(computeScopeStats(cp, DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 0, percentage: 100 });
+      expect(computeScopeStats(cp, DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 0, percentage: 0, isMet: false });
       expect(computeScopeStats(cp, { ...DEFAULT_FILTER_OPTIONS, excludeIgnoredBins: false })).toMatchObject({ covered: 0, total: 1, percentage: 0 });
       expect(computeScopeStats(cp, { ...DEFAULT_FILTER_OPTIONS, excludeIllegalBins: false })).toMatchObject({ covered: 0, total: 1, percentage: 0 });
       expect(computeScopeStats(cp, { ...DEFAULT_FILTER_OPTIONS, excludeIgnoredBins: false, excludeIllegalBins: false })).toMatchObject({ covered: 0, total: 2, percentage: 0 });
@@ -69,8 +71,8 @@ describe('CoverageStats', () => {
     it('aggregates child scopes including deep hierarchies, empty databases, ignored bins, crosses, and FSM bins', () => {
       expect(computeAggregateStats(getTopScope(buildSimpleCovergroup()), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 1, total: 2, percentage: 50 });
       expect(computeAggregateStats(Array.from(buildInstanceHierarchy(6).scopes(ScopeTypeT.ALL))[1]!, DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 3, total: 6, percentage: 50 });
-      expect(computeAggregateStats(new MemUCIS(), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 0, percentage: 100 });
-      expect(computeAggregateStats(buildDbWithSpecialBins(), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 0, percentage: 100 });
+      expect(computeAggregateStats(new MemUCIS(), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 0, percentage: 0, isMet: false });
+      expect(computeAggregateStats(buildDbWithSpecialBins(), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 0, percentage: 0, isMet: false });
       expect(computeAggregateStats(getTopScope(buildCrossDb()), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 0, total: 1, percentage: 0 });
       expect(computeAggregateStats(getTopScope(buildFsmDb()), DEFAULT_FILTER_OPTIONS)).toMatchObject({ covered: 1, total: 1, percentage: 100 });
     });
@@ -135,7 +137,26 @@ describe('CoverageStats', () => {
       expect(scopePassesFilter(uncovered, 'covered', DEFAULT_FILTER_OPTIONS)).toBe(false);
       expect(scopePassesFilter(covered, 'uncovered', DEFAULT_FILTER_OPTIONS)).toBe(false);
       expect(scopePassesFilter(uncovered, 'uncovered', DEFAULT_FILTER_OPTIONS)).toBe(true);
-      expect(scopePassesFilter(emptyScope, 'covered', DEFAULT_FILTER_OPTIONS)).toBe(true);
+      expect(scopePassesFilter(emptyScope, 'covered', DEFAULT_FILTER_OPTIONS)).toBe(false);
     });
+  });
+
+  it('leaves excluded bins out of totals and hotspots, whatever the settings', () => {
+    const db = buildZeroCoverageDb();
+    Array.from(getCoverpoint(db).coverItems())[0]!.flags |= CoverFlagsT.EXCLUDE_FILE;
+    const opts = { ...DEFAULT_FILTER_OPTIONS, excludeIgnoredBins: false, excludeIllegalBins: false };
+    expect(computeAggregateStats(db, opts)).toMatchObject({ covered: 0, total: 1 });
+    expect(getUncoveredHotspots(db, opts, 10).map((bin) => bin.binName)).toEqual(['bin_b']);
+  });
+
+  it('never rounds up to 100% or to met', () => {
+    expect(makeStats(999, 1000, 100)).toEqual({ covered: 999, total: 1000, percentage: 99, isMet: false });
+    expect(makeStats(1000, 1000, 100)).toEqual({ covered: 1000, total: 1000, percentage: 100, isMet: true });
+    expect(makeStats(0, 0, 0).isMet).toBe(false);
+  });
+
+  it('shows a scope without bins as neither covered nor uncovered', () => {
+    const top = getTopScope(buildDbWithSpecialBins());
+    expect(['all', 'covered', 'uncovered'].map((filter) => scopePassesFilter(top, filter as CoverageFilter, DEFAULT_FILTER_OPTIONS))).toEqual([true, false, false]);
   });
 });

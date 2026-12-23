@@ -61,8 +61,8 @@ describe('TestplanLinkage', () => {
       const coverages = computeTestpointCoverages(plan.plan, buildSimpleCovergroup(), DEFAULT_FILTER_OPTIONS);
       expect(coverages[0]?.bindings[0]?.matchedScopes).toHaveLength(1);
       expect(coverages[0]?.aggregateStats).toMatchObject({ covered: 1, total: 2, percentage: 50 });
-      expect(coverages[1]?.aggregateStats).toMatchObject({ covered: 0, total: 0, percentage: 100 });
-      expect(coverages[2]?.aggregateStats).toMatchObject({ covered: 0, total: 0, percentage: 100 });
+      expect(coverages[1]?.aggregateStats).toMatchObject({ covered: 0, total: 0, isMet: false, problems: ['not in the database: top.missing'] });
+      expect(coverages[2]?.aggregateStats).toMatchObject({ covered: 0, total: 0, isMet: false, problems: ['nothing to measure: the row names no coverage'] });
 
       const fullDb = buildFullCoverageDb();
       const top = Array.from(fullDb.scopes(ScopeTypeT.ALL))[0]!;

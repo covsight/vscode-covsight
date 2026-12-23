@@ -81,7 +81,7 @@ export class CoverageSourceModel {
       let lineData: LineCoverageData | null = null;
 
       for (const item of scope.coverItems()) {
-        if ((item.coverType & CoverTypeT.TOGGLEBIN) !== 0) {
+        if (item.isExcluded() || (item.coverType & CoverTypeT.TOGGLEBIN) !== 0) {
           continue;
         }
         lineData ??= getOrCreateFile(files, scope.fileHandle.filePath, this.pathMapper).lines.get(line) ?? { line, hitCount: 0n, branches: [] };
@@ -136,11 +136,13 @@ export class CoverageSourceModel {
       let zeroToOne = 0n;
       let oneToZero = 0n;
       let hasToggle = false;
+      let allExcluded = true;
 
       for (const item of scope.coverItems()) {
         if ((item.coverType & CoverTypeT.TOGGLEBIN) === 0) {
           continue;
         }
+        allExcluded &&= item.isExcluded();
         if (item.name === TOGGLE_BIN_0_TO_1) {
           zeroToOne += item.data.count;
           hasToggle = true;
@@ -150,7 +152,7 @@ export class CoverageSourceModel {
         }
       }
 
-      if (!hasToggle) {
+      if (!hasToggle || allExcluded) {
         continue;
       }
 

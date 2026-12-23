@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { CoverItem, CoverTypeT, Scope, ScopeTypeT } from '@covsight/core';
-import { CoverageNode, CoverageTreeModel, FilterOptions } from '../model/index.js';
+import { CoverageNode, CoverageTreeModel, FilterOptions, formatPercentage, isCounted, isCovered } from '../model/index.js';
 import { DatabaseManager } from '../providers/database-manager.js';
 import { WebviewPanelManager } from './webview-base.js';
 
@@ -67,7 +67,7 @@ export class CoverageDetailPanel extends WebviewPanelManager {
             <tr>
                 <td>${node.stats.covered}</td>
                 <td>${node.stats.total}</td>
-                <td>${node.stats.percentage}%</td>
+                <td>${formatPercentage(node.stats)}</td>
                 <td class="${node.stats.isMet ? 'status-covered' : 'status-uncovered'}">${node.stats.isMet ? 'Met' : 'Not Met'}</td>
             </tr>
         </tbody>
@@ -91,7 +91,7 @@ interface ItemSection {
 function collectItemSections(scope: Scope, opts: FilterOptions): ItemSection[] {
     const sections: ItemSection[] = [];
 
-    const directItems = Array.from(scope.coverItems()).filter((item) => !isFiltered(item, opts));
+    const directItems = Array.from(scope.coverItems()).filter((item) => isCounted(item, opts));
     if (directItems.length > 0) {
         sections.push({
             scopePath: CoverageTreeModel.getScopePath(scope) || scope.logicalName,
@@ -127,15 +127,6 @@ function renderBinTable(items: CoverItem[], _opts: FilterOptions): string {
         <tbody>${rows}
         </tbody>
     </table>`;
-}
-
-function isCovered(item: CoverItem): boolean {
-    return item.data.atLeast === 0n || item.data.count >= item.data.atLeast;
-}
-
-function isFiltered(item: CoverItem, opts: FilterOptions): boolean {
-    return ((item.coverType & CoverTypeT.IGNOREBIN) !== 0 && opts.excludeIgnoredBins)
-        || ((item.coverType & CoverTypeT.ILLEGALBIN) !== 0 && opts.excludeIllegalBins);
 }
 
 function scopeTypeName(scopeType: bigint): string {

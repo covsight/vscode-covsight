@@ -53,7 +53,7 @@ export class CoverageTreeProvider implements vscode.TreeDataProvider<CoverageNod
         item.tooltip = CoverageTreeModel.getTooltip(node);
         item.iconPath = new vscode.ThemeIcon(
             CoverageTreeModel.getIconForScopeType(node.scopeType),
-            node.stats.isMet
+            node.stats.total === 0 ? undefined : node.stats.isMet
                 ? new vscode.ThemeColor('testing.iconPassed')
                 : node.stats.percentage > 0
                     ? new vscode.ThemeColor('testing.iconFailed')

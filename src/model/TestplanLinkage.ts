@@ -1,5 +1,5 @@
 import { MemUCIS, Scope, ScopeTypeT, dfsScopes } from '@covsight/core';
-import { FilterOptions, ScopeStats, computeAggregateStats } from './CoverageStats.js';
+import { FilterOptions, NOTHING_TO_MEASURE, ScopeStats, computeAggregateStats, makeStats } from './CoverageStats.js';
 import { CoverageBinding, ParsedTestplan, Testpoint, flattenTestpoints } from './TestplanModel.js';
 
 /**
@@ -69,8 +69,9 @@ export function resolveBindingPath(path: string, scopeIndex: Map<string, Scope>)
 /**
  * Computes per-testpoint coverage by matching every binding to database scopes.
  *
- * When a binding matches no scopes its contribution is an empty 100% aggregate,
- * which keeps the UI consistent with other zero-total calculations.
+ * A binding that matches no scope, or only scopes without countable bins, is a
+ * problem of its testpoint, and so is a testpoint without bindings: none of them
+ * was measured, so the testpoint is not met whatever its other bindings reached.
  *
  * @param plan Parsed testplan to evaluate.
  * @param ucis Open NCDB model to match against.
@@ -82,14 +83,21 @@ export function computeTestpointCoverages(plan: ParsedTestplan, ucis: MemUCIS, o
   return flattenTestpoints(plan).map((testpoint) => {
     const bindings = testpoint.coverage.map((binding) => {
       const matchedScopes = resolveBindingPath(binding.path, scopeIndex);
-      const stats = mergeStats(matchedScopes.map((scope) => computeAggregateStats(scope, opts)), opts.coverageGoal);
-      return { binding, matchedScopes, stats };
+      const counts = sumStats(matchedScopes.map((scope) => computeAggregateStats(scope, opts)));
+      const problems = matchedScopes.length === 0 ? [notInDatabase(binding.path)]
+        : counts.total === 0 ? [`${NOTHING_TO_MEASURE}: ${binding.path} has no bins to count`]
+          : [];
+      return { binding, matchedScopes, stats: makeStats(counts.covered, counts.total, opts.coverageGoal, problems) };
     });
 
+    const counts = sumStats(bindings.map((binding) => binding.stats));
+    const problems = bindings.length === 0
+      ? [`${NOTHING_TO_MEASURE}: the row names no coverage`]
+      : bindings.flatMap((binding) => binding.stats.problems ?? []);
     return {
       testpoint,
       bindings,
-      aggregateStats: mergeStats(bindings.map((binding) => binding.stats), opts.coverageGoal),
+      aggregateStats: makeStats(counts.covered, counts.total, opts.coverageGoal, problems),
     };
   });
 }
@@ -121,16 +129,23 @@ export function findUnboundScopes(ucis: MemUCIS, plan: ParsedTestplan): UnboundS
     .sort((lhs, rhs) => lhs.scopePath.localeCompare(rhs.scopePath));
 }
 
-function mergeStats(stats: ScopeStats[], coverageGoal: number): ScopeStats {
-  const total = stats.reduce((sum, entry) => sum + entry.total, 0);
-  const covered = stats.reduce((sum, entry) => sum + entry.covered, 0);
-  const percentage = total === 0 ? 100 : Math.round((covered / total) * 100);
+/** Adds up the counts of several scopes, bindings or testpoints. */
+export function sumStats(stats: ScopeStats[]): { covered: number; total: number } {
   return {
-    covered,
-    total,
-    percentage,
-    isMet: percentage >= coverageGoal,
+    covered: stats.reduce((sum, entry) => sum + entry.covered, 0),
+    total: stats.reduce((sum, entry) => sum + entry.total, 0),
   };
+}
+
+const NOT_IN_DATABASE = 'not in the database: ';
+
+function notInDatabase(path: string): string {
+  return `${NOT_IN_DATABASE}${path}`;
+}
+
+/** Whether some coverage path matched nothing, as opposed to matching no bins. */
+export function hasMissingPath(stats: ScopeStats): boolean {
+  return stats.problems?.some((problem) => problem.includes(NOT_IN_DATABASE)) ?? false;
 }
 
 function matchesPath(patternSegments: string[], pathSegments: string[]): boolean {

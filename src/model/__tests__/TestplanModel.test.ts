@@ -196,7 +196,7 @@ describe('TestplanModel', () => {
   });
 
   describe('flattenTestpoints', () => {
-    it('returns top-level, goal-contained, nested, and deduplicated testpoints', () => {
+    it('returns top-level, goal-contained, and nested testpoints, and keeps rows that share a name', () => {
       const parsed = parseTestplan(`
       testpoints:
         - { name: tp_top, status: planned, coverage: [] }
@@ -214,7 +214,7 @@ describe('TestplanModel', () => {
         throw new Error('Expected flatten fixture to parse');
       }
 
-      expect(flattenTestpoints(parsed.plan).map((testpoint) => testpoint.name)).toEqual(['tp_top', 'tp_goal', 'tp_nested']);
+      expect(flattenTestpoints(parsed.plan).map((testpoint) => testpoint.name)).toEqual(['tp_top', 'tp_goal', 'tp_nested', 'tp_top']);
     });
   });
 

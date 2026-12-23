@@ -3,7 +3,7 @@ import { computeTestpointCoverages } from '../TestplanLinkage';
 import { parseTestplan } from '../TestplanModel';
 import { TestplanTreeModel, type TestplanNode } from '../TestplanTreeModel';
 import { MINIMAL_TESTPLAN_YAML, NESTED_GOALS_YAML } from './fixtures/testplans';
-import { buildFullCoverageDb, buildSimpleCovergroup } from './fixtures/builders';
+import { buildDbWithSpecialBins, buildFullCoverageDb, buildSimpleCovergroup } from './fixtures/builders';
 
 describe('TestplanTreeModel', () => {
   describe('getRoots without coverage data', () => {
@@ -56,7 +56,64 @@ describe('TestplanTreeModel', () => {
       const roots = new TestplanTreeModel(parsed.plan, coverages).getRoots();
 
       expect(roots[0]?.stats).toMatchObject({ covered: 1, total: 2, percentage: 50 });
-      expect(roots[1]?.stats).toMatchObject({ covered: 0, total: 0, percentage: 100 });
+      expect(roots[1]?.stats).toMatchObject({ covered: 0, total: 0, isMet: false });
+    });
+
+    function open(yaml: string, db = buildFullCoverageDb()) {
+      const parsed = parseTestplan(yaml, '/plans/errors.testplan');
+      if (!parsed.ok) {
+        throw new Error('Expected plan to parse');
+      }
+      return new TestplanTreeModel(parsed.plan, computeTestpointCoverages(parsed.plan, db, { ...DEFAULT_FILTER_OPTIONS, coverageGoal: 0 }));
+    }
+
+    it('never meets a row with a missing path, nor the goals above it', () => {
+      const model = open(`
+      goals:
+        - name: outer
+          goals:
+            - name: inner
+              testpoints:
+                - name: half
+                  status: complete
+                  coverage:
+                    - { type: coverpoint, path: top.cg1.cp1 }
+                    - { type: coverpoint, path: no.such.group }
+      `);
+      const outer = model.getRoots()[0]!;
+      const inner = model.getChildren(outer)[0]!;
+      const row = model.getChildren(inner)[0]!;
+
+      for (const node of [outer, inner, row]) {
+        expect(node.stats).toMatchObject({ covered: 2, total: 2, isMet: false });
+        expect(TestplanTreeModel.getIcon(node)).toBe('error');
+        expect(TestplanTreeModel.getTooltip(node)).toContain('not in the database: no.such.group');
+      }
+      expect(TestplanTreeModel.getNodeDescription(row)).toBe('not in the database: no.such.group');
+      expect(TestplanTreeModel.getNodeDescription(outer)).toBe('half: not in the database: no.such.group');
+    });
+
+    it('says when there is nothing to measure', () => {
+      const [none, filtered] = open(`
+      testpoints:
+        - { name: none, status: complete, coverage: [] }
+        - { name: filtered, status: complete, coverage: [{ type: coverpoint, path: top.cg1.cp1 }] }
+      `, buildDbWithSpecialBins()).getRoots();
+
+      for (const node of [none!, filtered!]) {
+        expect(node.stats?.isMet).toBe(false);
+        expect(TestplanTreeModel.getIcon(node)).toBe('warning');
+        expect(TestplanTreeModel.getNodeDescription(node)).toMatch(/^nothing to measure/);
+      }
+    });
+
+    it('keeps rows of the same name in different goals apart', () => {
+      const model = open(`
+      goals:
+        - { name: a, testpoints: [{ name: tp, status: planned, coverage: [{ type: coverpoint, path: top.cg1.cp1 }] }] }
+        - { name: b, testpoints: [{ name: tp, status: planned, coverage: [{ type: coverpoint, path: gone }] }] }
+      `);
+      expect(model.getRoots().map((goal) => goal.stats?.isMet)).toEqual([true, false]);
     });
   });
 

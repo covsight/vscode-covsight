@@ -16,6 +16,15 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
         this.subscriptions.push(
             testplanManager.onActivePlanChanged(() => this.rebuild()),
             dbManager.onActiveDatabaseChanged(() => this.rebuild()),
+            vscode.workspace.onDidChangeConfiguration((event) => {
+                if (
+                    event.affectsConfiguration('covsight.excludeIgnoredBins') ||
+                    event.affectsConfiguration('covsight.excludeIllegalBins') ||
+                    event.affectsConfiguration('covsight.coverageGoal')
+                ) {
+                    this.rebuild();
+                }
+            }),
         );
     }
 
@@ -34,7 +43,7 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
         item.contextValue = node.kind;
         item.description = TestplanTreeModel.getNodeDescription(node);
         item.tooltip = TestplanTreeModel.getTooltip(node);
-        item.iconPath = new vscode.ThemeIcon(TestplanTreeModel.getIconForStatus(node.status));
+        item.iconPath = new vscode.ThemeIcon(TestplanTreeModel.getIcon(node));
         if (node.kind !== 'plan') {
             item.command = {
                 command: 'covsight.showTestpointDetail',
