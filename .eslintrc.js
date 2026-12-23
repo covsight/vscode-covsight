@@ -13,6 +13,7 @@ module.exports = {
         'plugin:@typescript-eslint/recommended',
     ],
     rules: {
+        '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
         '@typescript-eslint/naming-convention': 'warn',
         '@typescript-eslint/semi': 'warn',
         'curly': 'warn',

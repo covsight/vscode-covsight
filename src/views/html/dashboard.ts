@@ -1,7 +1,7 @@
 import { CoverTypeT, HistoryNode, ScopeTypeT, TestStatusT } from '@covsight/core';
 import { ScopeStats, TestpointCoverage, UncoveredBin } from '../../model/index.js';
 
-export function renderSummaryBar(stats: ScopeStats, goal: number): string {
+export function renderSummaryBar(stats: ScopeStats): string {
     const percentage = clampPercentage(stats.percentage);
     const cls = coverageClass(stats.percentage);
 
@@ -124,11 +124,11 @@ export function renderTestplanClosure(coverages: TestpointCoverage[]): string {
 </section>`;
 }
 
-interface HistoryNodeLike extends HistoryNode {
+interface HistoryNodeLike extends Omit<HistoryNode, 'testStatus'> {
     logicalName?: string;
     date?: string;
     cpuTime?: number | string;
-    testStatus?: number | string;
+    testStatus?: TestStatusT | null;
 }
 
 export function renderHistorySection(historyNodes: HistoryNode[]): string {
@@ -167,13 +167,11 @@ function getHistoryName(node: HistoryNodeLike): string {
 }
 
 function getHistoryStatus(node: HistoryNodeLike): string {
-    if (typeof node.testStatus === 'string' && node.testStatus.length > 0) {
-        return node.testStatus;
+    // null: the file does not say. That is not a pass, so it must not look like one.
+    if (node.testStatus === null || node.testStatus === undefined) {
+        return 'unknown';
     }
-    if (typeof node.testStatus === 'number') {
-        return testStatusName(node.testStatus);
-    }
-    return '—';
+    return TestStatusT[node.testStatus] ?? 'unknown';
 }
 
 function getHistoryDate(node: HistoryNodeLike): string {
@@ -197,23 +195,6 @@ function getHistoryCpuTime(node: HistoryNodeLike): string {
         return node.testData.simElapsed;
     }
     return '—';
-}
-
-function testStatusName(testStatus: number): string {
-    switch (testStatus) {
-        case TestStatusT.OK:
-            return 'OK';
-        case TestStatusT.FAILED:
-            return 'FAILED';
-        case TestStatusT.ERROR:
-            return 'ERROR';
-        case TestStatusT.FATAL:
-            return 'FATAL';
-        case TestStatusT.COMPILE:
-            return 'COMPILE';
-        default:
-            return `0x${testStatus.toString(16)}`;
-    }
 }
 
 function scopeTypeName(scopeType: bigint): string {

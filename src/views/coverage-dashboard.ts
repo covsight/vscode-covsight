@@ -57,7 +57,7 @@ export function buildDashboardHtml(
     <div class="metadata-row"><span class="metadata-label">Database</span><span class="metadata-value">${escapeHtml(dbName)}</span></div>
     <div class="metadata-row"><span class="metadata-label">Goal</span><span class="metadata-value">${goal}%</span></div>
 </div>
-${renderSummaryBar(overall, goal)}
+${renderSummaryBar(overall)}
 ${renderByTypeTable(byType)}
 ${renderHotspotsTable(hotspots, 20)}
 ${renderTestplanClosure(testpointCoverages)}`;

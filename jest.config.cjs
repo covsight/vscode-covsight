@@ -6,9 +6,6 @@ module.exports = {
       tsconfig: {
         module: 'ES2022',
         moduleResolution: 'bundler',
-        paths: {
-          '@covsight/core': ['./packages/covsight-core/ts/dist/index.d.ts'],
-        },
       },
     }],
   },
@@ -18,8 +15,6 @@ module.exports = {
     '**/src/views/html/**/*.test.ts',
   ],
   moduleNameMapper: {
-    '^@covsight/core$': '<rootDir>/packages/covsight-core/ts/dist/index.js',
-    '^@covsight/core/(.*)$': '<rootDir>/packages/covsight-core/ts/dist/$1/index.js',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   coverageThreshold: {

@@ -434,7 +434,7 @@
     "typescript": "^5.4.0"
   },
   "dependencies": {
-    "@covsight/core": "file:packages/covsight-core/ts",
+    "@covsight/core": "^0.3.5",
     "js-yaml": "^4.1.0"
   }
 }

@@ -77,22 +77,15 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-
-      - name: Install ivpm
-        run: pip install ivpm
-
-      - name: Fetch dependencies (covsight-core)
-        run: python3 -m ivpm update -d default-dev --skip-py-install --anonymous-git
-
-      - name: Build covsight-core
-        run: |
-          cd packages/covsight-core/ts
-          npm ci
-          npm run build
+          node-version: '22'
 
       - name: Install npm dependencies
         run: npm ci
+
+      - name: Check types and lint
+        run: |
+          npm run type-check
+          npm run lint
 
       - name: Run tests
         run: npm test
