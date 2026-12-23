@@ -1,0 +1,24 @@
+name: Check the Marketplace token
+
+# Asks the Marketplace whether VSCE_PAT may still publish for "covsight". It
+# publishes nothing. Tokens expire: run this before tagging a release.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/verify-token.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the token
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --yes @vscode/vsce@2.32.0 verify-pat covsight
