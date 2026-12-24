@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
-import { CoverItem, CoverTypeT, Scope, ScopeTypeT } from '@covsight/core';
+import { CoverItem, Scope, ScopeTypeT } from '@covsight/core';
 import { CoverageNode, CoverageTreeModel, FilterOptions, formatPercentage, isCounted, isCovered } from '../model/index.js';
 import { DatabaseManager } from '../providers/database-manager.js';
+import { coverTypeName } from './html/cover-type.js';
 import { WebviewPanelManager } from './webview-base.js';
 
 export class CoverageDetailPanel extends WebviewPanelManager {
@@ -147,23 +148,6 @@ function scopeTypeName(scopeType: bigint): string {
         [ScopeTypeT.DU_INTERFACE,  'Design Unit (Interface)'],
     ];
     return names.find(([value]) => value === scopeType)?.[1] ?? `0x${scopeType.toString(16)}`;
-}
-
-function coverTypeName(coverType: number): string {
-    const names: Array<[number, string]> = [
-        [CoverTypeT.STMTBIN,   'Statement'],
-        [CoverTypeT.BLOCKBIN,  'Block'],
-        [CoverTypeT.BRANCHBIN, 'Branch'],
-        [CoverTypeT.EXPRBIN,   'Expression'],
-        [CoverTypeT.CONDBIN,   'Condition'],
-        [CoverTypeT.TOGGLEBIN, 'Toggle'],
-        [CoverTypeT.FSMBIN,    'FSM'],
-        [CoverTypeT.IGNOREBIN, 'Ignored'],
-        [CoverTypeT.ILLEGALBIN,'Illegal'],
-        [CoverTypeT.CVGBIN,    'Coverage'],
-    ];
-    const matched = names.filter(([value]) => (coverType & value) !== 0).map(([, name]) => name);
-    return matched.length > 0 ? matched.join(', ') : `0x${coverType.toString(16)}`;
 }
 
 function escapeHtml(value: string): string {

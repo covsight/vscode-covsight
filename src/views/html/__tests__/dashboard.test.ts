@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HistoryNodeKind, MemUCIS, NcdbReader, TestStatusT } from '@covsight/core';
+import { HistoryNodeKind, MemUCIS, NcdbReader, TestData, TestStatusT } from '@covsight/core';
 import {
-  DEFAULT_FILTER_OPTIONS, closureScore, computeAggregateStats, judgePlan, makeStats, parseTestplan, parseWaiverFile, type ParsedTestplan,
+  DEFAULT_FILTER_OPTIONS, NcdbManager, closureScore, computeAggregateStats, getUncoveredHotspots, judgePlan, makeStats, parseTestplan, parseWaiverFile, type ParsedTestplan,
 } from '../../../model/index';
 import { buildFullCoverageDb } from '../../../model/__tests__/fixtures/builders';
-import { renderHistorySection, renderSummaryBar } from '../dashboard';
+import { renderHistorySection, renderHotspotsTable, renderSummaryBar } from '../dashboard';
 import { renderPlanSection } from '../testplan-detail';
 
 const path = (name: string): string => join(process.cwd(), 'src/model/__tests__/fixtures/closure', name);
+
+const fixture = (name: string): string => join(process.cwd(), 'test/vscode/fixtures', name);
 
 function planOf(text: string, name: string): ParsedTestplan {
   const parsed = parseTestplan(text, name);
@@ -23,6 +25,10 @@ const textOf = (html: string): string => html
   .replace(/\s*\n\s*/g, ' ').replace(/<\/t[dh]><t[dh]>/g, ' | ').replace(/<\/(tr|div|p|h2)>/g, '\n').replace(/<[^>]*>/g, '')
   .split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
 
+/** As the extension opens it. */
+const opened = (file: string): Promise<MemUCIS> =>
+  new NcdbManager(async (name) => readFileSync(name)).openDatabase(file);
+
 describe('dashboard', () => {
   it('names the status of a test and says "unknown" when the file does not record one', () => {
     const db = new MemUCIS();
@@ -34,6 +40,36 @@ describe('dashboard', () => {
     expect(row(TestStatusT.OK)).toContain('<td>OK</td>');
     expect(row(TestStatusT.FATAL)).toContain('<td>FATAL</td>');
     expect(row(null)).toContain('<td>unknown</td>');
+  });
+
+  it('names the type of a covergroup bin', async () => {
+    const db = await opened(fixture('new.cdb'));
+    const html = renderHotspotsTable(getUncoveredHotspots(db, DEFAULT_FILTER_OPTIONS, 20));
+    expect(html).toContain('<td>Coverage</td>');
+    expect(html).not.toContain('0x');
+  });
+
+  it.each([
+    ['Unix seconds', fixture('new.cdb'), '2026-12-23 21:40:47 UTC'],
+    ['Unix seconds, many tests', path('bench.cdb'), '2026-12-22 22:22:33 UTC'],
+    ['text without a time zone', fixture('random.cdb'), '2026-12-23 06:01:06'],
+  ])('shows the date of a test: %s', async (_, file, date) => {
+    const html = renderHistorySection([(await opened(file)).historyNode(0)]);
+    expect(html).toContain(`<td>${date}</td>`);
+  });
+
+  it('shows any other date as it is, and a dash when there is none', () => {
+    const db = new MemUCIS();
+    const row = (date?: string) => {
+      const node = db.createHistoryNode(HistoryNodeKind.TEST, 't');
+      node.testData = date === undefined ? null : new TestData({ date });
+      return renderHistorySection([node]);
+    };
+    for (const date of ['last Tuesday', '20260230060106', '2026122306010x']) {
+      expect(row(date)).toContain(`<td>${date}</td>`);
+    }
+    expect(row('')).toMatch(/<td>unknown<\/td>\s*<td>—<\/td>/);
+    expect(row()).toMatch(/<td>unknown<\/td>\s*<td>—<\/td>/);
   });
 
   it('does not show 0 of 0 bins as a percentage', () => {

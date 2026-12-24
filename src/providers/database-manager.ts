@@ -8,11 +8,13 @@ export class DatabaseManager implements vscode.Disposable {
     private readonly _onActiveDatabaseChanged = new vscode.EventEmitter<string | null>();
     private readonly _onDatabaseOpened = new vscode.EventEmitter<string>();
     private readonly _onDatabaseClosed = new vscode.EventEmitter<string>();
+    private readonly _onReadFailed = new vscode.EventEmitter<{ dbPath: string; message: string }>();
     private readonly unsubscribers: Array<() => void> = [];
 
     readonly onActiveDatabaseChanged: vscode.Event<string | null> = this._onActiveDatabaseChanged.event;
     readonly onDatabaseOpened: vscode.Event<string> = this._onDatabaseOpened.event;
     readonly onDatabaseClosed: vscode.Event<string> = this._onDatabaseClosed.event;
+    readonly onReadFailed = this._onReadFailed.event;
 
     constructor() {
         const loader = async (filePath: string): Promise<Uint8Array> => {
@@ -29,29 +31,33 @@ export class DatabaseManager implements vscode.Disposable {
     }
 
     /**
-     * Opens a database and makes it the active one.
+     * Reads a database from its file, also when it is already open, without selecting it.
      *
      * Throws the library's message when the file can't be read, for callers that
-     * have a place to show it. The active database then stays as it was.
+     * have a place to show it. What was read from the file before is then closed,
+     * so that no view goes on showing it.
      */
-    async loadDatabase(dbPath: string): Promise<MemUCIS> {
-        const wasOpen = this.ncdbManager.isOpen(dbPath);
-        if (!wasOpen) {
-            await this.ncdbManager.openDatabase(dbPath);
+    async readDatabase(dbPath: string): Promise<MemUCIS> {
+        let database: MemUCIS;
+        try {
+            database = await this.ncdbManager.openDatabase(dbPath);
+        } catch (err) {
+            this.ncdbManager.closeDatabase(dbPath);
+            this._onReadFailed.fire({ dbPath, message: err instanceof Error ? err.message : String(err) });
+            throw err;
         }
-        this.ncdbManager.setActiveDatabase(dbPath);
-        const database = this.ncdbManager.getActiveDatabase();
-        if (!database) {
-            throw new Error(`Database was closed while it was being opened: ${dbPath}`);
-        }
-        vscode.window.showInformationMessage(`${wasOpen ? 'Database already open' : 'Opened database'}: ${path.basename(dbPath)}`);
+        vscode.window.showInformationMessage(`Opened database: ${path.basename(dbPath)}`);
         return database;
     }
 
-    /** Opens a database; a failure is shown as a notification and returns false. */
+    /**
+     * Reads a database from its file and makes it the active one; a failure is shown
+     * as a notification and returns false. Another active database then stays active.
+     */
     async openDatabase(dbPath: string): Promise<boolean> {
         try {
-            await this.loadDatabase(dbPath);
+            await this.readDatabase(dbPath);
+            this.ncdbManager.setActiveDatabase(dbPath);
             return true;
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
@@ -128,5 +134,6 @@ export class DatabaseManager implements vscode.Disposable {
         this._onActiveDatabaseChanged.dispose();
         this._onDatabaseOpened.dispose();
         this._onDatabaseClosed.dispose();
+        this._onReadFailed.dispose();
     }
 }

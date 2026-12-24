@@ -88,6 +88,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         testplanDiscovery,
         testplanManager,
         verdictManager,
+        cdbEditorProvider,
         verdictManager.onDidChange(() => {
             testplanPanel.refresh(testplanManager.getActivePlan(), verdictManager.getVerdicts());
             dashboard.refresh(manager, verdictManager.getVerdicts());
@@ -138,13 +139,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
             return;
         }
 
-        if (manager.isOpen(dbPath)) {
-            manager.setActiveDatabase(dbPath);
-        } else {
-            const success = await manager.openDatabase(dbPath);
-            if (success) {
-                discovery.addDatabase(dbPath);
-            }
+        // Read again also when it is open: the file may have changed since.
+        const success = await manager.openDatabase(dbPath);
+        if (success) {
+            discovery.addDatabase(dbPath);
         }
     });
 

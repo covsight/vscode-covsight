@@ -7,6 +7,7 @@ export * from './NcdbManager.js';
 export * from './PathMapper.js';
 export * from './PlanVerdicts.js';
 export * from './SimpleEvent.js';
+export * from './TestDates.js';
 export * from './TestplanLinkage.js';
 export * from './TestplanModel.js';
 export * from './TestplanTreeModel.js';

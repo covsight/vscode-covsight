@@ -1,5 +1,6 @@
 import { MemUCIS, NcdbReader } from '@covsight/core';
 import { SimpleEvent } from './SimpleEvent.js';
+import { readNumericDates } from './TestDates.js';
 
 /**
  * Async loader used to fetch raw database bytes from disk or another source.
@@ -130,7 +131,9 @@ export class NcdbManager {
   private async readDatabase(path: string): Promise<MemUCIS> {
     try {
       const bytes = await this.loadBytes(path);
-      return await new NcdbReader().readFromBytes(bytes);
+      const database = await new NcdbReader().readFromBytes(bytes);
+      await readNumericDates(bytes, database);
+      return database;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(`Failed to open database "${path}": ${message}`);

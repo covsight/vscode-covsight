@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.3.1] — 2026-12-24
+
+#### Fixed
+- Opening a `.cdb` file reads it again. Before, a file that had changed since it was
+  first opened showed its old numbers until `Refresh`, also after its tab was closed.
+  A click on a database in the side bar reads the file again too, and its open tab,
+  the coverage tree, the verdicts and the source marks follow, as they do on `Refresh`.
+- A file that can no longer be read shows the error in its tab, not the numbers read
+  before.
+- While the tab in front shows a file that could not be opened, the side bar shows no
+  database. Before, it kept the numbers of the previous one. Going back to the tab of
+  a good file selects that file again, and going back to the failed one tries again.
+- The "Tests" section shows the date of each test when the file holds it as a number,
+  which was shown as "—". Dates read as in covsight's HTML report, such as
+  `2026-12-22 22:22:33 UTC`, or without a zone when the file does not record one.
+- The hotspots table names the type of a covergroup bin "Coverage", not `0x1`.
+
+Verdicts, gates, the score and the counts have not changed.
+
+---
+
 ## [0.3.0] — 2026-12-24
 
 Shows for each testplan row whether it is closed, and why, with the same verdicts as

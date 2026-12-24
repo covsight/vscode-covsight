@@ -1,5 +1,6 @@
-import { CoverTypeT, HistoryNode, ScopeTypeT, TestStatusT } from '@covsight/core';
-import { ClosureScore, ScopeStats, UncoveredBin, formatPercentage, scoreText } from '../../model/index.js';
+import { HistoryNode, ScopeTypeT, TestStatusT } from '@covsight/core';
+import { ClosureScore, ScopeStats, UncoveredBin, formatPercentage, scoreText, testDate } from '../../model/index.js';
+import { coverTypeName } from './cover-type.js';
 
 /** The counts of all runs, and below them the closure score, which leaves out failing runs. */
 export function renderSummaryBar(stats: ScopeStats, closure: ClosureScore): string {
@@ -106,7 +107,6 @@ export function renderHotspotsTable(hotspots: UncoveredBin[], limit = hotspots.l
 
 interface HistoryNodeLike extends Omit<HistoryNode, 'testStatus'> {
     logicalName?: string;
-    date?: string;
     cpuTime?: number | string;
     testStatus?: TestStatusT | null;
 }
@@ -123,7 +123,7 @@ export function renderHistorySection(historyNodes: HistoryNode[]): string {
         <tr>
             <td>${escapeHtml(getHistoryName(historyNode))}</td>
             <td>${escapeHtml(getHistoryStatus(historyNode))}</td>
-            <td>${escapeHtml(getHistoryDate(historyNode))}</td>
+            <td>${escapeHtml(testDate(node) ?? '—')}</td>
             <td>${escapeHtml(getHistoryCpuTime(historyNode))}</td>
         </tr>`;
         })
@@ -152,16 +152,6 @@ function getHistoryStatus(node: HistoryNodeLike): string {
         return 'unknown';
     }
     return TestStatusT[node.testStatus] ?? 'unknown';
-}
-
-function getHistoryDate(node: HistoryNodeLike): string {
-    if (typeof node.date === 'string' && node.date.length > 0) {
-        return node.date;
-    }
-    if (node.testData?.date) {
-        return node.testData.date;
-    }
-    return '—';
 }
 
 function getHistoryCpuTime(node: HistoryNodeLike): string {
@@ -213,23 +203,6 @@ function scopeTypeName(scopeType: bigint): string {
     ];
 
     return names.find(([value]) => value === scopeType)?.[1] ?? `Unknown (0x${scopeType.toString(16)})`;
-}
-
-function coverTypeName(coverType: number): string {
-    const names: Array<[number, string]> = [
-        [CoverTypeT.STMTBIN, 'Statement'],
-        [CoverTypeT.BLOCKBIN, 'Block'],
-        [CoverTypeT.BRANCHBIN, 'Branch'],
-        [CoverTypeT.EXPRBIN, 'Expression'],
-        [CoverTypeT.CONDBIN, 'Condition'],
-        [CoverTypeT.TOGGLEBIN, 'Toggle'],
-        [CoverTypeT.FSMBIN, 'FSM'],
-        [CoverTypeT.IGNOREBIN, 'Ignored'],
-        [CoverTypeT.ILLEGALBIN, 'Illegal'],
-    ];
-
-    const matched = names.filter(([value]) => (coverType & value) !== 0).map(([, name]) => name);
-    return matched.length > 0 ? matched.join(', ') : `0x${coverType.toString(16)}`;
 }
 
 function clampPercentage(percentage: number): number {

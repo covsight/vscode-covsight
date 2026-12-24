@@ -215,6 +215,93 @@ const tests = {
         }
     },
 
+    async 'a file that changed while its tab was closed shows its new numbers'(shown) {
+        const bins = async () => (await rows(shown.coverageTree)).map((row) => row.label);
+        const verdict = async () => (await rows(shown.testplanTree)).find((row) => row.label === 'measured')?.text;
+        const copy = (from) => fs.copyFileSync(file(from), file('changing.cdb'));
+        const closeTab = async () => {
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+            await until('the tab to close', () => shown.editorHtml(file('changing.cdb')) === undefined);
+        };
+        await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('wrong-path.testplan')));
+        copy('new.cdb');
+        assert.match(await openInTab(shown, 'changing.cdb'), /1 \/ 2 bins covered/);
+        assert.deepEqual(await bins(), ['cp']);
+        assert.match(await verdict(), /1 of 2 bins hit/);
+
+        await closeTab();
+        copy('random.cdb');
+        assert.match(await openInTab(shown, 'changing.cdb'), /51 \/ 85 bins covered \(60%\)/);
+        await until('the tree to follow', async () => !(await bins()).includes('cp') && (await bins()).length > 0);
+        assert.doesNotMatch(await verdict(), /1 of 2 bins hit/);
+
+        // A click in the side bar, without a tab and with one.
+        await closeTab();
+        copy('new.cdb');
+        await vscode.commands.executeCommand('covsight.activateDatabase', file('changing.cdb'));
+        assert.deepEqual(await bins(), ['cp']);
+        await openInTab(shown, 'changing.cdb');
+        copy('random.cdb');
+        await vscode.commands.executeCommand('covsight.activateDatabase', file('changing.cdb'));
+        assert.match(shown.editorHtml(file('changing.cdb')), /51 \/ 85 bins covered/);
+
+        // Refresh, with the tab open.
+        copy('new.cdb');
+        await vscode.commands.executeCommand('covsight.refreshDatabase', file('changing.cdb'));
+        assert.match(shown.editorHtml(file('changing.cdb')), /1 \/ 2 bins covered/);
+
+        // Unreadable now: the error, not what was read before.
+        await closeTab();
+        copy('not-a-database.cdb');
+        const html = await openInTab(shown, 'changing.cdb');
+        assert.match(html, /Could not open/);
+        assert.doesNotMatch(html, /bins covered/);
+        await until('the tree to be empty', async () => (await bins()).length === 0);
+        await closeTab();
+    },
+
+    async 'the side bar shows nothing while the tab in front could not be opened'(shown) {
+        const empty = async () => (await rows(shown.coverageTree)).length === 0;
+        const filled = async () => (await rows(shown.coverageTree))[0]?.label === 'cp';
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('wrong-path.testplan')));
+        const openPinned = (name) => vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file(name)), { preview: false });
+        await openPinned('new.cdb');
+        await until('the tree of new.cdb', filled);
+
+        await openPinned('not-a-database.cdb');
+        await until('the error', () => shown.editorHtml(file('not-a-database.cdb'))?.includes('Could not open'));
+        await until('the tree to be empty', empty);
+        assert.ok(!(await rows(shown.testplanTree)).some((row) => /bins? hit/.test(row.text)), 'verdicts of new.cdb');
+        await screenshot('cleared');
+
+        await openPinned('new.cdb');
+        await until('new.cdb to be back', filled);
+        assert.match(shown.editorHtml(file('new.cdb')), /1 \/ 2 bins covered/);
+
+        await openPinned('not-a-database.cdb');
+        await until('the tree to be empty again', empty);
+        await sleep(500);
+        assert.ok(await empty());
+        assert.match(shown.editorHtml(file('not-a-database.cdb')), /Could not open/);
+
+        // Repaired, then broken again, while its tab stays open.
+        const broken = fs.readFileSync(file('not-a-database.cdb'));
+        try {
+            await openPinned('new.cdb');
+            await until('new.cdb to be back', filled);
+            fs.copyFileSync(file('random.cdb'), file('not-a-database.cdb'));
+            await openPinned('not-a-database.cdb');
+            await until('the repaired file', () => shown.editorHtml(file('not-a-database.cdb')).includes('51 / 85 bins covered'));
+        } finally {
+            fs.writeFileSync(file('not-a-database.cdb'), broken);
+        }
+        await vscode.commands.executeCommand('covsight.activateDatabase', file('not-a-database.cdb'));
+        assert.match(shown.editorHtml(file('not-a-database.cdb')), /Could not open/);
+        assert.ok(await empty());
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    },
+
     async 'a file that is not a database says so in its tab'(shown) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         const html = await openInTab(shown, 'not-a-database.cdb');
