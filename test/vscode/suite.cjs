@@ -1,6 +1,6 @@
 // Runs inside VS Code, against the installed .vsix. See run.cjs.
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
@@ -41,6 +41,8 @@ async function openInTab(shown, name) {
 async function screenshot(name) {
     const dir = process.env.COVSIGHT_SCREENSHOTS;
     if (dir) {
+        await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+        await vscode.commands.executeCommand('notifications.clearAll');
         await sleep(3000);
         fs.mkdirSync(dir, { recursive: true });
         execFileSync('import', ['-window', 'root', path.join(dir, `${name}.png`)]);
@@ -139,6 +141,61 @@ const tests = {
 
         await run('covsight.useStoredWaivers');
         assert.equal(await waivers(), stored);
+    },
+
+    async 'without covsight installed, every verdict is that of covsight testplan closure'(shown) {
+        assert.equal(spawnSync('covsight', ['--version']).error?.code, 'ENOENT', 'a covsight is on the PATH');
+        const numbers = file('expected-closure.json');
+        if (!fs.existsSync(numbers)) {
+            assert.ok(!process.env.COVSIGHT_DATABASES, 'expected-closure.json is missing');
+            console.log('  (skipped: COVSIGHT_DATABASES is not set)');
+            return;
+        }
+        const expected = JSON.parse(fs.readFileSync(numbers, 'utf8'));
+        await openInTab(shown, 'bench.cdb');
+        await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('bench-plan.json')));
+        await vscode.commands.executeCommand('covsight.chooseWaivers', vscode.Uri.file(file('bench-waivers.json')));
+
+        const top = await shown.testplanTree.getChildren();
+        const items = await Promise.all(top.map((node) => shown.testplanTree.getTreeItem(node)));
+        const text = (label) => items.find((item) => item.label === label)?.description;
+
+        const gates = Object.values(expected.gates);
+        assert.deepEqual(items.filter((item) => item.label.startsWith('Gate ')).map((item) => item.label), gates.map((gate) => `Gate ${gate.stage}`));
+        for (const gate of gates) {
+            assert.match(text(`Gate ${gate.stage}`), gate.passed ? /^passed/ : /^blocked/);
+            const children = await rows(shown.testplanTree, top[items.findIndex((item) => item.label === `Gate ${gate.stage}`)]);
+            const end = children.findIndex((row) => row.label === 'Known exceptions');
+            assert.deepEqual(children.slice(0, end < 0 ? undefined : end).map((row) => row.label), gate.blocking);
+        }
+
+        const { score } = expected;
+        assert.equal(text('Functional coverage'), `${score.hit} of ${score.total} bins hit (${score.percent.toFixed(1)}%)`
+            + ` · ${score.adjusted_percent.toFixed(1)}% without ${score.waived + score.infeasible} waived or infeasible`);
+
+        // The rows of the plan come after the gates, the score and the waivers.
+        const plan = [];
+        for (const node of top.slice(items.findIndex((item) => item.label === 'Waivers') + 1)) {
+            const item = await shown.testplanTree.getTreeItem(node);
+            plan.push({ label: item.label, text: item.description, kind: node.kind }, ...await rows(shown.testplanTree, node));
+        }
+        const verdicts = plan.filter((row) => row.kind !== 'goal');
+        assert.equal(verdicts.length, expected.testpoints.length);
+        expected.testpoints.forEach((row, i) => {
+            assert.equal(verdicts[i].label, row.name);
+            const start = `${row.status} · ${row.reason}`;
+            assert.ok(verdicts[i].text === start || verdicts[i].text.startsWith(`${start} · `), `${row.name}: ${verdicts[i].text}, not ${start}`);
+        });
+        console.log(`  (${verdicts.length} rows, ${gates.length} gates and the score compared)`);
+
+        // Pictures of what a user sees: the tree, and the page of the row that blocks a gate.
+        await vscode.commands.executeCommand('covsight.testplan.focus');
+        const blocking = (await shown.testplanTree.getChildren(top[items.findIndex((item) => item.label === 'Gate V2')]))[0];
+        const { command } = await shown.testplanTree.getTreeItem(blocking);
+        await vscode.commands.executeCommand(command.command, ...command.arguments);
+        assert.match(shown.testplanPageHtml(), /PAUSE-1[^]*gate V2/);
+        await screenshot('row');
+        await vscode.commands.executeCommand('covsight.useStoredWaivers');
     },
 
     async 'a database of PSS covergroups shows 51 of 85 bins'(shown) {

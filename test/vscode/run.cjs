@@ -48,11 +48,16 @@ async function main() {
             throw new Error('The .vsix did not install');
         }
 
+        // Users need no covsight, so the test must not find one.
+        process.env.PATH = process.env.PATH.split(path.delimiter)
+            .filter((dir) => !fs.existsSync(path.join(dir, 'covsight'))).join(path.delimiter);
+
         await runTests({
             vscodeExecutablePath: executable,
             extensionDevelopmentPath: path.join(__dirname, 'host'),
             extensionTestsPath: path.join(__dirname, 'suite.cjs'),
-            launchArgs: [workspace, ...dirs, '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes'],
+            launchArgs: [workspace, ...dirs, '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
+                '--force-disable-user-env'], // else VS Code takes the PATH of the login shell
             extensionTestsEnv: {
                 COVSIGHT_EXPECT_VERSION: pkg.version,
                 COVSIGHT_EXPECT_VSCODE: wanted === 'stable' ? '' : version,

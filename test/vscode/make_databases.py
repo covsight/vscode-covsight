@@ -7,6 +7,8 @@
 expected.json has [covered, total] per database, from `covsight show summary -of json`:
 - new.cdb: score.hit and score.total. Its coverpoint is under no covergroup, so `statistics` leaves it out.
 - random.cdb: statistics.covered_bins and total_bins. It has no code coverage, which the extension would add.
+
+expected-closure.json is what `covsight testplan closure -of json` prints for bench.cdb, bench-plan.json and bench-waivers.json.
 """
 import json
 import shutil
@@ -43,5 +45,10 @@ for name, group, covered, total in (("new.cdb", "score", "hit", "total"),
     command = [Path(sys.executable).parent / "covsight", "show", "summary", out / name, "-of", "json"]
     numbers = json.loads(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)[group]
     expected[name] = [numbers[covered], numbers[total]]
+bench = Path(__file__).parents[2] / "src/model/__tests__/fixtures/closure"
+command = [Path(sys.executable).parent / "covsight", "testplan", "closure", bench / "bench.cdb",
+           "--testplan", bench / "bench-plan.json", "--waivers", bench / "bench-waivers.json", "-of", "json"]
+(out / "expected-closure.json").write_bytes(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)
+
 (out / "expected.json").write_text(json.dumps(expected))
 print(expected)
