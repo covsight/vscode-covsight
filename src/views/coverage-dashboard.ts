@@ -1,9 +1,10 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { HistoryNodeKind, MemUCIS } from '@covsight/core';
-import { computeAggregateStats, computeStatsByType, getUncoveredHotspots, FilterOptions, TestpointCoverage } from '../model/index.js';
+import { computeAggregateStats, computeStatsByType, getUncoveredHotspots, FilterOptions, PlanVerdicts, closureScore } from '../model/index.js';
 import { DatabaseManager } from '../providers/database-manager.js';
-import { renderByTypeTable, renderHistorySection, renderHotspotsTable, renderSummaryBar, renderTestplanClosure } from './html/dashboard.js';
+import { renderByTypeTable, renderHistorySection, renderHotspotsTable, renderSummaryBar } from './html/dashboard.js';
+import { renderPlanSection, verdictStyles } from './html/testplan-detail.js';
 import { WebviewPanelManager } from './webview-base.js';
 
 export class CoverageDashboard extends WebviewPanelManager {
@@ -24,11 +25,23 @@ export class CoverageDashboard extends WebviewPanelManager {
         ucis: MemUCIS,
         dbName: string,
         manager: DatabaseManager,
-        testpointCoverages?: TestpointCoverage[],
+        verdicts: PlanVerdicts | null,
     ): void {
-        const opts = manager.getFilterOptions();
-        const html = buildDashboardHtml(ucis, dbName, opts, testpointCoverages ?? []);
-        this.showPanel(html, `Coverage: ${dbName}`);
+        this.showPanel(buildDashboardHtml(ucis, dbName, manager.getFilterOptions(), verdicts), `Coverage: ${dbName}`);
+    }
+
+    /** Brings an open dashboard up to date with the active database and the verdicts, without raising it. */
+    refresh(manager: DatabaseManager, verdicts: PlanVerdicts | null): void {
+        const ucis = manager.getActiveDatabase();
+        const dbPath = manager.getActiveDatabasePath();
+        if (!this.panel) {
+            return;
+        }
+        const dbName = dbPath ? path.basename(dbPath) : '';
+        this.panel.title = dbName ? `Coverage: ${dbName}` : this.title;
+        this.panel.webview.html = ucis && dbPath
+            ? buildDashboardHtml(ucis, dbName, manager.getFilterOptions(), verdicts)
+            : wrapHtml('<h1>Coverage Dashboard</h1><p class="empty-message">No coverage database is open.</p>');
     }
 
     /** The page the panel shows now, or undefined when it is closed. */
@@ -49,7 +62,7 @@ export function buildDashboardHtml(
     ucis: MemUCIS,
     dbName: string,
     opts: FilterOptions,
-    testpointCoverages: TestpointCoverage[] = [],
+    verdicts: PlanVerdicts | null = null,
 ): string {
     const overall = computeAggregateStats(ucis, opts);
     const byType = computeStatsByType(ucis, opts);
@@ -64,10 +77,10 @@ export function buildDashboardHtml(
     <div class="metadata-row"><span class="metadata-label">Database</span><span class="metadata-value">${escapeHtml(dbName)}</span></div>
     <div class="metadata-row"><span class="metadata-label">Goal</span><span class="metadata-value">${goal}%</span></div>
 </div>
-${renderSummaryBar(overall)}
+${renderSummaryBar(overall, closureScore(ucis))}
 ${renderByTypeTable(byType)}
 ${renderHotspotsTable(hotspots, 20)}
-${renderTestplanClosure(testpointCoverages)}
+${verdicts ? renderPlanSection(verdicts) : ''}
 ${renderHistorySection(tests)}`;
 
     return wrapHtml(content);
@@ -116,7 +129,7 @@ tr:hover{background:var(--vscode-list-hoverBackground)}
 .pass{color:var(--vscode-testing-iconPassed)}
 .warn{color:var(--vscode-testing-iconQueued)}
 .fail{color:var(--vscode-testing-iconFailed)}
-</style>
+${verdictStyles}</style>
 </head>
 <body>${content}</body>
 </html>`;

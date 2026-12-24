@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { CoverageFilter, CoverageNode, CoverageTreeModel } from '../model/index.js';
+import { CoverageFilter, CoverageNode, CoverageTreeModel, closureScore, scoreText } from '../model/index.js';
 import { DatabaseManager } from './database-manager.js';
 
 export class CoverageTreeProvider implements vscode.TreeDataProvider<CoverageNode>, vscode.Disposable {
@@ -29,6 +29,24 @@ export class CoverageTreeProvider implements vscode.TreeDataProvider<CoverageNod
         const ucis = this.manager.getActiveDatabase();
         this.model = ucis ? new CoverageTreeModel(ucis, this.manager.getFilterOptions()) : null;
         this._onDidChangeTreeData.fire();
+    }
+
+    /**
+     * The closure score, when it can differ from the counts in the tree: these are
+     * those of `covsight show`, which include the hits of failing runs.
+     */
+    getMessage(): string | undefined {
+        const ucis = this.manager.getActiveDatabase();
+        const closure = ucis ? closureScore(ucis) : undefined;
+        if (!closure) {
+            return undefined;
+        }
+        if (!closure.ok) {
+            return `No closure score: ${closure.message}`;
+        }
+        return closure.score.total > 0 && closure.notes.length > 0
+            ? `Closure: ${scoreText(closure.score)}, not counting runs that failed or were skipped. The percentages below include them.`
+            : undefined;
     }
 
     refresh(): void {

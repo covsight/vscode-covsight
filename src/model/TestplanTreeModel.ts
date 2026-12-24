@@ -335,12 +335,17 @@ function percent(hit: number, total: number): string {
   return `${text === '100.0' && hit < total ? '99.9' : text}%`;
 }
 
-function buildScoreNode(score: Score, notes: string[]): TestplanNode {
+/** The score, and once more without the waived and infeasible bins when there are any. */
+export function scoreText(score: Score): string {
   const without = score.total - score.adjustedTotal;
-  let description = score.total > 0 ? `${score.hit} of ${countOf(score.total, 'bin')} hit (${percent(score.hit, score.total)})` : 'no functional coverage';
-  if (without > 0 && score.adjustedTotal > 0) {
-    description += ` · ${percent(score.hit, score.adjustedTotal)} without ${without} waived or infeasible`;
-  }
+  const text = score.total > 0 ? `${score.hit} of ${countOf(score.total, 'bin')} hit (${percent(score.hit, score.total)})` : 'no functional coverage';
+  return without > 0 && score.adjustedTotal > 0
+    ? `${text} · ${percent(score.hit, score.adjustedTotal)} without ${without} waived or infeasible`
+    : text;
+}
+
+function buildScoreNode(score: Score, notes: string[]): TestplanNode {
+  const description = scoreText(score);
   return infoNode('score', 'score', 'Functional coverage', {
     description,
     tooltip: [description, 'All covergroup bins of the database; hits of failing runs do not count.', ...notes].join('\n'),

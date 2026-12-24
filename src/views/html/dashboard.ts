@@ -1,7 +1,8 @@
 import { CoverTypeT, HistoryNode, ScopeTypeT, TestStatusT } from '@covsight/core';
-import { ScopeStats, TestpointCoverage, UncoveredBin, formatPercentage } from '../../model/index.js';
+import { ClosureScore, ScopeStats, UncoveredBin, formatPercentage, scoreText } from '../../model/index.js';
 
-export function renderSummaryBar(stats: ScopeStats): string {
+/** The counts of all runs, and below them the closure score, which leaves out failing runs. */
+export function renderSummaryBar(stats: ScopeStats, closure: ClosureScore): string {
     const percentage = clampPercentage(stats.percentage);
     const cls = coverageClass(stats.percentage);
 
@@ -11,8 +12,23 @@ export function renderSummaryBar(stats: ScopeStats): string {
     <div class="summary-bar">
         <div class="summary-fill ${cls}" style="width: ${percentage}%"></div>
     </div>
-    <p>${stats.covered} / ${stats.total} bins covered (${formatPercentage(stats)})</p>
+    <p>${stats.covered} / ${stats.total} bins covered (${formatPercentage(stats)})</p>${closureLines(closure)}
 </section>`;
+}
+
+function closureLines(closure: ClosureScore): string {
+    if (!closure.ok) {
+        return `
+    <p>Closure: no score: ${escapeHtml(closure.message)}</p>`;
+    }
+    if (closure.score.total === 0) {
+        return '';
+    }
+    return [
+        `Closure: ${scoreText(closure.score)}, covergroups only, not counting runs that failed or were skipped`,
+        ...closure.notes.map((note) => `Note: ${note}. The other counts on this page include all runs.`),
+    ].map((line) => `
+    <p>${escapeHtml(line)}</p>`).join('');
 }
 
 export function renderByTypeTable(byType: Map<bigint, ScopeStats>): string {
@@ -81,44 +97,6 @@ export function renderHotspotsTable(hotspots: UncoveredBin[], limit = hotspots.l
     <table>
         <thead>
             <tr><th>Scope Path</th><th>Bin Name</th><th>Hit Count</th><th>Goal</th><th>Type</th></tr>
-        </thead>
-        <tbody>${rows}
-        </tbody>
-    </table>
-</section>`;
-}
-
-export function renderTestplanClosure(coverages: TestpointCoverage[]): string {
-    if (coverages.length === 0) {
-        return '';
-    }
-
-    const rows = coverages
-        .slice()
-        .sort((lhs, rhs) => lhs.testpoint.name.localeCompare(rhs.testpoint.name))
-        .map((coverage) => {
-            const cls = coverage.aggregateStats.problems ? 'cov-red' : coverageClass(coverage.aggregateStats.percentage);
-            const label = coverage.aggregateStats.isMet ? 'Met'
-                : coverage.aggregateStats.percentage > 0 ? 'At Risk' : 'Missing';
-            const pct = clampPercentage(coverage.aggregateStats.percentage);
-            const problems = coverage.aggregateStats.problems;
-            const text = problems ? escapeHtml(problems.join('; ')) : `${coverage.aggregateStats.percentage}% (${label})`;
-            return `
-        <tr>
-            <td>${escapeHtml(coverage.testpoint.name)}</td>
-            <td>${escapeHtml(coverage.testpoint.status)}</td>
-            <td><span class="mini-bar-wrap"><span class="mini-bar ${cls}" style="width:${pct}%"></span></span><span class="${cls.replace('cov-', 'cov-text-')}">${text}</span></td>
-            <td>${escapeHtml(coverage.testpoint.description ?? '')}</td>
-        </tr>`;
-        })
-        .join('');
-
-    return `
-<section class="section">
-    <h2>Testplan Closure</h2>
-    <table>
-        <thead>
-            <tr><th>Testpoint</th><th>Status</th><th>Coverage</th><th>Description</th></tr>
         </thead>
         <tbody>${rows}
         </tbody>

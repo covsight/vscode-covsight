@@ -1,4 +1,5 @@
 export * from './Closure.js';
+export * from './ClosureScore.js';
 export * from './CoverageSourceModel.js';
 export * from './CoverageStats.js';
 export * from './CoverageTreeModel.js';

@@ -94,7 +94,7 @@ const tests = {
         assert.match(plan.find((row) => row.label === 'parity_all_modes')?.text, /^not_run · not run: uart_parity_modes/);
         assert.deepEqual((await rows(shown.testplanTree)).filter((row) => ['error', 'warning'].includes(row.icon)), []);
         await vscode.commands.executeCommand('covsight.showDashboard');
-        assert.match(await until('the plan in the dashboard', () => shown.dashboardHtml()), /Testplan Closure/);
+        assert.match(await until('the plan in the dashboard', () => shown.dashboardHtml()), /Testplan Closure[^]*<td>stop_bits_both_modes<\/td>[^]*closed[^]*1 test passed, 2 bins hit/);
         await vscode.commands.executeCommand('covsight.testplan.focus');
         await screenshot('plan');
     },
@@ -105,6 +105,13 @@ const tests = {
         await openInTab(shown, 'bench.cdb');
         await run('covsight.openTestplan', 'bench-plan.json');
         const stored = await waivers();
+
+        // The counts include failing runs, the closure score does not; both are those of `covsight show summary`.
+        const both = /982 \/ 1018 bins covered[^]*Closure: 964 of 1018 bins hit \(94\.7%\)/;
+        assert.match(shown.editorHtml(file('bench.cdb')), both);
+        assert.match(shown.coverageMessage(), /^Closure: 964 of 1018 bins hit \(94\.7%\), not counting runs that failed/);
+        await vscode.commands.executeCommand('covsight.showDashboard');
+        assert.match(shown.dashboardHtml(), both);
         assert.doesNotMatch(stored ?? '', /from /);
 
         await run('covsight.chooseWaivers', 'bench-waivers.json');
@@ -116,13 +123,19 @@ const tests = {
         await vscode.commands.executeCommand(command.command, ...command.arguments);
         assert.match(shown.testplanPageHtml(), /Gate V2[^]*blocked[^]*PAUSE-1/);
         await screenshot('gate');
+        assert.match(shown.dashboardHtml(), /96\.6% without 20 waived or infeasible[^]*from [^<]*bench-waivers\.json[^]*<td>V2<\/td>[^]*blocked/);
 
         const text = fs.readFileSync(file('bench-waivers.json'), 'utf8');
         fs.writeFileSync(file('bench-waivers.json'), '{}');
         await until('the broken file to be noticed', () => /no verdict: .*not a waiver file/.test(shown.testplanPageHtml()));
         assert.equal((await rows(shown.testplanTree))[0].label, 'No verdicts');
+        assert.match(shown.dashboardHtml(), /no verdict: .*not a waiver file/);
         fs.writeFileSync(file('bench-waivers.json'), text);
         await until('the repaired file to be noticed', async () => /from bench-waivers/.test(await waivers()));
+
+        await vscode.commands.executeCommand('covsight.showDashboard');
+        await vscode.commands.executeCommand('covsight.coverage.focus');
+        await screenshot('dashboard');
 
         await run('covsight.useStoredWaivers');
         assert.equal(await waivers(), stored);
@@ -130,6 +143,7 @@ const tests = {
 
     async 'a database of PSS covergroups shows 51 of 85 bins'(shown) {
         assert.match(await openInTab(shown, 'random.cdb'), /51 \/ 85 bins covered \(60%\)/);
+        assert.equal(shown.coverageMessage(), undefined);
     },
 
     async 'the counts are those of covsight show summary'(shown) {

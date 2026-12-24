@@ -136,10 +136,10 @@ A path that matches nothing in the open database is shown as an error that names
 Open the Coverage Dashboard from the *Coverage Hierarchy* toolbar or with `CovSight: Show Coverage Dashboard`.
 
 Sections:
-- **Overall Coverage** — progress bar vs. `covsight.coverageGoal`
+- **Overall Coverage** — bins covered, counting every run, and below it the closure score: covergroup bins hit, not counting runs that failed or were skipped. Both are the numbers of `covsight show summary`; with code coverage in the database, the first includes that too
 - **By Type** — coverage percentage per scope type
 - **Hotspots** — lowest-hit uncovered bins (most actionable gaps)
-- **Testplan Closure** — per-testpoint coverage percentage (when a testplan is loaded)
+- **Testplan Closure** — the stage gates, and the verdict and reason of each row (when a testplan is loaded)
 - **Tests** — each test in the database with its status, date and CPU time; `unknown` means that the database has no status for the test
 
 ---

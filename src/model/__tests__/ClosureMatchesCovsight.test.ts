@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NcdbReader, WaiverSet } from '@covsight/core';
 import { evaluateClosure, type ClosureResult, type ClosureRow, type RowState } from '../Closure';
+import { closureScore } from '../ClosureScore';
+import { DEFAULT_FILTER_OPTIONS, computeAggregateStats } from '../CoverageStats';
 import { closureTestpoints, parseTestplan, resolveImports } from '../TestplanModel';
 
 /**
@@ -103,6 +105,19 @@ if (covsight || process.env.CI) {
 
     it.each(cases.map((c) => [title(c), c] as const))('%s', async (_title, c) => {
       expect(inFormOfCommand(await extensionVerdicts(c))).toEqual(commandVerdicts(c));
+    }, 60_000);
+
+    // The two counts of the dashboard: all runs, and without the failing ones.
+    it.each([...new Set(cases.map(({ db }) => db))])('the counts of covsight show summary on %s', async (name) => {
+      const summary = JSON.parse(execFileSync(covsight, ['show', 'summary', join(fixtures, name), '-of', 'json'], { encoding: 'utf8' }));
+      const db = await new NcdbReader().read(join(fixtures, name));
+      const { covered, total } = computeAggregateStats(db, DEFAULT_FILTER_OPTIONS);
+      expect([covered, total]).toEqual([summary.statistics.covered_bins, summary.statistics.total_bins]);
+      const closure = closureScore(db);
+      expect(closure).toMatchObject({
+        ok: true, notes: summary.notes,
+        score: { hit: summary.score.hit, total: summary.score.total, percent: summary.score.percent },
+      });
     }, 60_000);
   });
 } else {

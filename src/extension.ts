@@ -1,7 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import {
-    computeTestpointCoverages,
     CoverageNode,
     CoverageSourceModel,
     findUnboundScopes,
@@ -27,6 +26,8 @@ export interface ShownViews {
     coverageTree: vscode.TreeDataProvider<CoverageNode>;
     testplanTree: vscode.TreeDataProvider<TestplanNode>;
     editorHtml(dbPath: string): string | undefined;
+    /** The line above the coverage tree. */
+    coverageMessage(): string | undefined;
     dashboardHtml(): string | undefined;
     testplanPageHtml(): string | undefined;
 }
@@ -87,7 +88,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         testplanDiscovery,
         testplanManager,
         verdictManager,
-        verdictManager.onDidChange(() => testplanPanel.refresh(testplanManager.getActivePlan(), verdictManager.getVerdicts())),
+        verdictManager.onDidChange(() => {
+            testplanPanel.refresh(testplanManager.getActivePlan(), verdictManager.getVerdicts());
+            dashboard.refresh(manager, verdictManager.getVerdicts());
+        }),
+        manager.onActiveDatabaseChanged(() => { coverageTreeView.message = coverageTreeProvider.getMessage(); }),
         testplanTreeProvider,
         { dispose: () => discovery.deactivate() },
         vscode.window.registerCustomEditorProvider(
@@ -184,11 +189,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
             return;
         }
 
-        const plan = testplanManager.getActivePlan();
-        const testpointCoverages = plan
-            ? computeTestpointCoverages(plan, ucis, manager.getFilterOptions())
-            : undefined;
-        dashboard.showDashboard(ucis, path.basename(dbPath), manager, testpointCoverages);
+        dashboard.showDashboard(ucis, path.basename(dbPath), manager, verdictManager.getVerdicts());
     });
 
     const showUncoveredCmd = vscode.commands.registerCommand('covsight.showUncovered', async () => {
@@ -416,6 +417,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
     return {
         coverageTree: coverageTreeProvider,
         testplanTree: testplanTreeProvider,
+        coverageMessage: () => coverageTreeView.message,
         editorHtml: (dbPath) => cdbEditorProvider.currentHtml(dbPath),
         dashboardHtml: () => dashboard.currentHtml(),
         testplanPageHtml: () => testplanPanel.currentHtml(),

@@ -1,6 +1,6 @@
 import {
     BinVerdict, ClosureRow, GateResult, Goal, PlanVerdicts, TestVerdict, Testpoint, TestplanNode, Tone,
-    blocksGate, collectGoalTestpoints, countOf, toneOf,
+    blocksGate, collectGoalTestpoints, countOf, scoreText, toneOf,
 } from '../../model/index.js';
 
 /** A page lists at most this many bins. */
@@ -38,6 +38,27 @@ export function renderNodeGone(shown: TestplanNode, verdicts: PlanVerdicts | nul
     return page(shown.label, shown.kind === 'gate' && !verdicts?.ok
         ? metadata([noVerdict(verdicts)])
         : '<p class="empty-message">This is no longer in the open testplan.</p>');
+}
+
+/** The plan's part of the dashboard: the gates and every row, or why there are no verdicts. */
+export function renderPlanSection(verdicts: PlanVerdicts): string {
+    if (!verdicts.ok) {
+        return section('Testplan Closure', metadata([noVerdict(verdicts)]));
+    }
+    const { gates, rows, score, notes } = verdicts.result;
+    return section('Testplan Closure', `
+        ${metadata([
+        ['Score', escapeHtml(scoreText(score))],
+        ['Waivers', verdicts.waiverFile ? `from ${escapeHtml(verdicts.waiverFile)}` : 'those stored in the database'],
+        ...notes.map((note): [string, string] => ['Note', escapeHtml(note)]),
+    ])}
+        ${table(['Gate', 'Verdict', 'Summary'], gates.map((gate) =>
+        [escapeHtml(gate.stage), gateText(gate), escapeHtml(gate.message)]), 'No row has a stage, so there are no gates.')}
+        ${rowsTable(rows, verdicts, 'The plan has no rows.')}`);
+}
+
+function gateText(gate: GateResult): string {
+    return gate.passed ? '<span class="pass-text">passed</span>' : '<span class="fail-text">blocked</span>';
 }
 
 function renderTestpointDetail(testpoint: Testpoint, verdicts: PlanVerdicts | null): string {
@@ -88,7 +109,7 @@ function renderGateDetail(gate: GateResult): string {
     ];
     return page(`Gate ${gate.stage}`, `
     ${metadata([
-        ['Verdict', gate.passed ? '<span class="pass-text">passed</span>' : '<span class="fail-text">blocked</span>'],
+        ['Verdict', gateText(gate)],
         ['Summary', escapeHtml(gate.message)],
         ['Rows', `${gate.covered} of this stage and the ones before it`],
         ['Not looked at', `${countOf(gate.notCovered, 'row')} of later stages or without a stage`],
@@ -240,6 +261,30 @@ function table(headers: string[], rows: string[][], empty: string): string {
         </table>`;
 }
 
+/** For {@link renderPlanSection} in a page with styles of its own. */
+export const verdictStyles = `
+    .empty-message {
+        color: var(--vscode-descriptionForeground);
+        font-style: italic;
+    }
+    .pass-text {
+        color: var(--vscode-testing-iconPassed);
+        font-weight: bold;
+    }
+    .warn-text {
+        color: var(--vscode-testing-iconQueued);
+        font-weight: bold;
+    }
+    .known-text {
+        color: var(--vscode-charts-blue);
+        font-weight: bold;
+    }
+    .fail-text {
+        color: var(--vscode-testing-iconFailed);
+        font-weight: bold;
+    }
+`;
+
 const baseStyles = `
     body {
         font-family: var(--vscode-font-family, sans-serif);
@@ -298,27 +343,7 @@ const baseStyles = `
     code {
         white-space: pre-wrap;
     }
-    .empty-message {
-        color: var(--vscode-descriptionForeground);
-        font-style: italic;
-    }
-    .pass-text {
-        color: var(--vscode-testing-iconPassed);
-        font-weight: bold;
-    }
-    .warn-text {
-        color: var(--vscode-testing-iconQueued);
-        font-weight: bold;
-    }
-    .known-text {
-        color: var(--vscode-charts-blue);
-        font-weight: bold;
-    }
-    .fail-text {
-        color: var(--vscode-testing-iconFailed);
-        font-weight: bold;
-    }
-`;
+${verdictStyles}`;
 
 function renderStringList(values: string[] | undefined, emptyText: string): string {
     if (!values || values.length === 0) {

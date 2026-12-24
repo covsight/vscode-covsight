@@ -17,10 +17,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   priority text, the coverage types `bin`, `expression` and `functional`,
   `must_fail_tests`, `deferred`, `na`, `substitutions`, imports with a `path`, and
   a number as `format_version`. The editor's checks for `.testplan` files know them too.
+- The dashboard, the page of a `.cdb` file and the line above the coverage tree
+  give the closure score of `covsight show summary`: covergroup bins hit, not
+  counting runs that failed or were skipped. The other counts there have not
+  changed: like those of `covsight show`, they include every run. So a database
+  with failing runs can show two numbers, such as 982 and 964 of 1018 bins.
 
 #### Changed
 - With a database open, a testplan row shows its verdict where it showed the
   percentage of its bins. Hits of failing test runs do not count for it.
+- The testplan section of the dashboard shows the stage gates and each row's
+  verdict and reason, where it showed a percentage with "Met", "At Risk" or
+  "Missing". An open dashboard follows the plan, the database and the waivers.
 - The example testplans name toggle coverage as `toggle`, not `covergroup`.
 - The README says that testplan numbers include hits of failed test runs. This is
   not new in this version; only the note is.
