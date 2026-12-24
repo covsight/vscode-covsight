@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NcdbReader, WaiverSet, type MemUCIS } from '@covsight/core';
-import { TestplanTreeModel, judgePlan, parseTestplan, type ParsedTestplan, type PlanVerdicts, type TestplanNode } from '../../../model/index';
+import { NcdbReader, type MemUCIS } from '@covsight/core';
+import { TestplanTreeModel, judgePlan, parseTestplan, parseWaiverFile, type ParsedTestplan, type PlanVerdicts, type TestplanNode } from '../../../model/index';
 import { renderNodeDetail, renderNodeGone } from '../testplan-detail';
 
 const path = (name: string): string => join(process.cwd(), 'src/model/__tests__/fixtures/closure', name);
@@ -53,7 +53,7 @@ describe('testplan pages', () => {
   beforeAll(async () => {
     db = await new NcdbReader().read(path('bench.cdb'));
     mix = planOf(readFileSync(path('mix-plan.yaml'), 'utf8'));
-    verdicts = judgePlan(mix, db, WaiverSet.fromJson(readFileSync(path('mix-waivers.json'), 'utf8')));
+    verdicts = judgePlan(mix, db, parseWaiverFile(readFileSync(path('mix-waivers.json'), 'utf8'), '/w.json'));
   });
 
   it('shows the state of a row, why, and the gates it blocks', () => {
@@ -120,14 +120,20 @@ describe('testplan pages', () => {
     expect(page(null)).not.toContain('Bins');
   });
 
+  it('says why a gate is gone', () => {
+    const gate = nodeOf(mix, verdicts, 'Gate V2');
+    expect(textOf(renderNodeGone(gate, { ok: false, message: 'bad waivers' }))).toBe('Gate V2\nVerdict: no verdict: bad waivers');
+    expect(textOf(renderNodeGone(gate, verdicts))).toBe('Gate V2\nThis is no longer in the open testplan.');
+  });
+
   it('escapes what comes from the plan and the waivers', () => {
     const plan = planOf(`testpoints: [{name: "<img a>", stage: "<img b>", description: "<img c>", tests: ["<img d>"], custom: {"<img e>": "<img f>"},
       coverage: [{type: bin, path: cg_pause.point.wb_sw}, {type: bin, path: "<img g>", deferred: "<img h>"}, {type: bin, path: "<img i>"}]}]`);
-    const waivers = WaiverSet.fromJson('{"waivers":[{"id":"<img j>","scope_pattern":"cg_pause.point","bin_pattern":"wb_sw","rationale":"<img k>"}]}');
+    const waivers = parseWaiverFile('{"waivers":[{"id":"<img j>","scope_pattern":"cg_pause.point","bin_pattern":"wb_sw","rationale":"<img k>"}]}', '/w.json');
     const judged = judgePlan(plan, db, waivers);
     const row = nodeOf(plan, judged, '<img a>');
     const pages = [row, nodeOf(plan, judged, 'Gate <img b>')].map((node) => renderNodeDetail(node, judged));
-    for (const html of [...pages, renderNodeDetail(row, null), renderNodeGone('<img a>')]) {
+    for (const html of [...pages, renderNodeDetail(row, null), renderNodeGone(row, judged)]) {
       expect(html).not.toContain('<img');
     }
     for (const letter of 'abcdefghijk') {

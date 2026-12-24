@@ -33,6 +33,9 @@ async function main() {
         for (const name of ['uart_ctrl.cdb', 'uart_ctrl.testplan']) {
             fs.copyFileSync(path.join(root, 'examples', name), path.join(workspace, name));
         }
+        for (const name of ['bench.cdb', 'bench-plan.json', 'bench-waivers.json']) {
+            fs.copyFileSync(path.join(root, 'src/model/__tests__/fixtures/closure', name), path.join(workspace, name));
+        }
         if (process.env.COVSIGHT_DATABASES) {
             fs.cpSync(process.env.COVSIGHT_DATABASES, workspace, { recursive: true });
         }

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NcdbReader, WaiverSet, type MemUCIS } from '@covsight/core';
+import { NcdbReader, type MemUCIS } from '@covsight/core';
 import { judgePlan } from '../PlanVerdicts';
 import { DEFAULT_FILTER_OPTIONS } from '../CoverageStats';
 import { computeTestpointCoverages } from '../TestplanLinkage';
 import { parseTestplan } from '../TestplanModel';
+import { parseWaiverFile } from '../WaiverFile';
 import { TestplanTreeModel, type TestplanNode } from '../TestplanTreeModel';
 import { MINIMAL_TESTPLAN_YAML, NESTED_GOALS_YAML } from './fixtures/testplans';
 import { buildDbWithSpecialBins, buildFullCoverageDb, buildSimpleCovergroup } from './fixtures/builders';
@@ -185,7 +186,7 @@ describe('TestplanTreeModel', () => {
         throw new Error(JSON.stringify(parsed.errors));
       }
       const ucis = typeof db === 'string' ? await new NcdbReader().read(join(fixtures, db)) : db;
-      const set = waivers ? WaiverSet.fromJson(readFileSync(join(fixtures, waivers), 'utf8')) : undefined;
+      const set = waivers ? parseWaiverFile(readFileSync(join(fixtures, waivers), 'utf8'), `/dir/${waivers}`) : undefined;
       return new TestplanTreeModel(parsed.plan, null, judgePlan(parsed.plan, ucis, set));
     }
     const text = (node: TestplanNode | undefined): string => (node ? `${node.label}: ${TestplanTreeModel.getNodeDescription(node)}` : '');
@@ -204,7 +205,7 @@ describe('TestplanTreeModel', () => {
         'Gate V2: blocked by 1 of 97 rows: PAUSE-1 · 12 known exceptions',
         'Gate V3: blocked by 8 of 122 rows: SW-13, LL-11, ND-5, ND-6, FIFO-2 (+3 more) · 16 known exceptions',
         'Functional coverage: 964 of 1018 bins hit (94.7%) · 96.6% without 20 waived or infeasible',
-        'Waivers: 6 applied',
+        'Waivers: 6 applied · from bench-waivers.json',
       ]);
       const ids = everyNode(model).map((node) => node.nodeId);
       expect(new Set(ids).size).toBe(ids.length); // VS Code refuses a tree with an id twice
@@ -224,7 +225,7 @@ describe('TestplanTreeModel', () => {
     it('says what became of each waiver', async () => {
       const model = await open('bench.cdb', 'mix-plan.yaml', 'mix-waivers.json');
       const waivers = named(model.getRoots(), 'Waivers');
-      expect(text(waivers)).toBe('Waivers: 2 applied, 1 stale, 1 unmatched, 1 expired, 1 revoked');
+      expect(text(waivers)).toBe('Waivers: 2 applied, 1 stale, 1 unmatched, 1 expired, 1 revoked · from mix-waivers.json');
       expect(model.getChildren(waivers).map(text)).toContain('EXP: expired · no reason given');
     });
 
@@ -243,6 +244,17 @@ goals:
       expect(text(goal)).toBe('all: 1 of 2 rows pass · 1 tests_only, 1 not_run, 1 na');
       expect(TestplanTreeModel.getIcon(goal)).toBe('circle-slash');
       expect(TestplanTreeModel.getIcon(named(model.getRoots(), 'empty'))).toBe('dash');
+    });
+
+    it('says that a waiver file is used even when it has no waivers', () => {
+      const parsed = parseTestplan('testpoints: [{ name: tp }]', '/p.yaml');
+      if (!parsed.ok) {
+        throw new Error('Expected plan to parse');
+      }
+      const textWith = (json: string): string[] => new TestplanTreeModel(parsed.plan, null,
+        judgePlan(parsed.plan, buildSimpleCovergroup(), parseWaiverFile(json, '/dir/w.json'))).getRoots().map(text);
+      expect(textWith('{"waivers":[]}')).toContain('Waivers: none · from w.json');
+      expect(textWith('{}')).toEqual(['No verdicts: /dir/w.json: not a waiver file: it has no "waivers" list', 'tp: no verdict']);
     });
 
     it('gives no verdicts when the stored waivers cannot be read', async () => {

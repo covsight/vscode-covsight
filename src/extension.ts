@@ -28,6 +28,7 @@ export interface ShownViews {
     testplanTree: vscode.TreeDataProvider<TestplanNode>;
     editorHtml(dbPath: string): string | undefined;
     dashboardHtml(): string | undefined;
+    testplanPageHtml(): string | undefined;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<ShownViews> {
@@ -263,6 +264,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         testplanManager.closeTestplan();
     });
 
+    const chooseWaiversCmd = vscode.commands.registerCommand('covsight.chooseWaivers', async (uri?: vscode.Uri) => {
+        const fileUri = uri instanceof vscode.Uri ? uri : (await vscode.window.showOpenDialog({
+            canSelectFiles: true,
+            canSelectMany: false,
+            filters: {
+                'Waivers': ['json'],
+                'All Files': ['*'],
+            },
+            title: 'Choose Waivers to Use Instead of Those in the Database',
+        }))?.[0];
+        if (fileUri) {
+            await verdictManager.chooseWaivers(fileUri.fsPath);
+        }
+    });
+
+    const useStoredWaiversCmd = vscode.commands.registerCommand('covsight.useStoredWaivers', () => {
+        verdictManager.useStoredWaivers();
+    });
+
     const rescanTestplansCmd = vscode.commands.registerCommand('covsight.rescanTestplans', async () => {
         await testplanDiscovery.scanWorkspace();
         vscode.window.showInformationMessage('Workspace scanned for testplans');
@@ -382,6 +402,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         disableDecorationsCmd,
         openTestplanCmd,
         closeTestplanCmd,
+        chooseWaiversCmd,
+        useStoredWaiversCmd,
         rescanTestplansCmd,
         showUnboundCoverageCmd,
         showTestpointDetailCmd,
@@ -396,6 +418,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         testplanTree: testplanTreeProvider,
         editorHtml: (dbPath) => cdbEditorProvider.currentHtml(dbPath),
         dashboardHtml: () => dashboard.currentHtml(),
+        testplanPageHtml: () => testplanPanel.currentHtml(),
     };
 }
 

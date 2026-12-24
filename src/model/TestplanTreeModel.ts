@@ -215,7 +215,7 @@ covered: ${node.stats.covered}/${node.stats.total} (${formatPercentage(node.stat
     return [
       ...gates.map((gate) => this.buildGateNode(gate)),
       buildScoreNode(score, notes),
-      ...(waivers.length > 0 ? [buildWaiversNode(waivers)] : []),
+      ...(waivers.length > 0 || this.verdicts.waiverFile ? [buildWaiversNode(waivers, this.verdicts.waiverFile)] : []),
     ];
   }
 
@@ -349,12 +349,14 @@ function buildScoreNode(score: Score, notes: string[]): TestplanNode {
     { description: note, tooltip: note, icon: 'info', tone: 'neutral' })));
 }
 
-function buildWaiversNode(waivers: WaiverUse[]): TestplanNode {
+/** @param file Where the waivers come from, when not from the database. */
+function buildWaiversNode(waivers: WaiverUse[], file: string | undefined): TestplanNode {
   const having = (status: WaiverUse['status']): number => waivers.filter((use) => use.status === status).length;
   const counts = (['applied', 'stale', 'unmatched', 'expired', 'revoked'] as const)
-    .filter((status) => having(status) > 0).map((status) => `${having(status)} ${status}`).join(', ');
+    .filter((status) => having(status) > 0).map((status) => `${having(status)} ${status}`).join(', ') || 'none';
   return infoNode('waivers', 'waivers', 'Waivers', {
-    description: counts, tooltip: `Waivers: ${counts}`, icon: 'law', tone: 'neutral',
+    description: file ? `${counts} · from ${file.split(/[\\/]/).pop()}` : counts,
+    tooltip: `Waivers: ${counts}\nfrom ${file ? `${file}, instead of those stored in the database` : 'the database'}`, icon: 'law', tone: 'neutral',
   }, waivers.map((use, index) => {
     const { id, kind, rationale } = use.waiver;
     const bins = [

@@ -99,6 +99,35 @@ const tests = {
         await screenshot('plan');
     },
 
+    async 'a chosen waiver file is used instead of the stored waivers, and followed'(shown) {
+        const run = (command, name) => vscode.commands.executeCommand(command, ...(name ? [vscode.Uri.file(file(name))] : []));
+        const waivers = async () => (await rows(shown.testplanTree)).find((row) => row.label === 'Waivers')?.text;
+        await openInTab(shown, 'bench.cdb');
+        await run('covsight.openTestplan', 'bench-plan.json');
+        const stored = await waivers();
+        assert.doesNotMatch(stored ?? '', /from /);
+
+        await run('covsight.chooseWaivers', 'bench-waivers.json');
+        assert.match(await waivers(), /applied.* · from bench-waivers\.json$/);
+
+        // The page of a gate follows the waivers too.
+        const gate = (await shown.testplanTree.getChildren()).find((node) => node.label === 'Gate V2');
+        const { command } = await shown.testplanTree.getTreeItem(gate);
+        await vscode.commands.executeCommand(command.command, ...command.arguments);
+        assert.match(shown.testplanPageHtml(), /Gate V2[^]*blocked[^]*PAUSE-1/);
+        await screenshot('gate');
+
+        const text = fs.readFileSync(file('bench-waivers.json'), 'utf8');
+        fs.writeFileSync(file('bench-waivers.json'), '{}');
+        await until('the broken file to be noticed', () => /no verdict: .*not a waiver file/.test(shown.testplanPageHtml()));
+        assert.equal((await rows(shown.testplanTree))[0].label, 'No verdicts');
+        fs.writeFileSync(file('bench-waivers.json'), text);
+        await until('the repaired file to be noticed', async () => /from bench-waivers/.test(await waivers()));
+
+        await run('covsight.useStoredWaivers');
+        assert.equal(await waivers(), stored);
+    },
+
     async 'a database of PSS covergroups shows 51 of 85 bins'(shown) {
         assert.match(await openInTab(shown, 'random.cdb'), /51 \/ 85 bins covered \(60%\)/);
     },

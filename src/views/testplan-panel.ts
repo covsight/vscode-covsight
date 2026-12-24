@@ -3,6 +3,7 @@ import { ParsedTestplan, PlanVerdicts, TestplanNode, TestplanNodeKind, TestplanT
 import { renderNodeDetail, renderNodeGone } from './html/testplan-detail.js';
 import { WebviewPanelManager } from './webview-base.js';
 
+const NO_PLAN: PlanVerdicts = { ok: false, message: 'no testplan is open' };
 const TITLES: Readonly<Partial<Record<TestplanNodeKind, string>>> = { testpoint: 'Testpoint: ', goal: 'Goal: ' };
 
 export class TestplanPanel extends WebviewPanelManager {
@@ -31,8 +32,13 @@ export class TestplanPanel extends WebviewPanelManager {
             return;
         }
         const node = plan ? new TestplanTreeModel(plan, null, verdicts).find(this.shown) : undefined;
-        this.panel.webview.html = node ? renderNodeDetail(node, verdicts) : renderNodeGone(this.shown.label);
+        this.panel.webview.html = node ? renderNodeDetail(node, verdicts) : renderNodeGone(this.shown, plan ? verdicts : NO_PLAN);
         this.shown = node ?? this.shown;
+    }
+
+    /** The HTML of the open page. */
+    currentHtml(): string | undefined {
+        return this.panel?.webview.html;
     }
 
     update(data: unknown): void {

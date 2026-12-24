@@ -9,3 +9,4 @@ export * from './SimpleEvent.js';
 export * from './TestplanLinkage.js';
 export * from './TestplanModel.js';
 export * from './TestplanTreeModel.js';
+export * from './WaiverFile.js';

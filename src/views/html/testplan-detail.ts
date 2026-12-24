@@ -32,9 +32,12 @@ export function renderNodeDetail(node: TestplanNode, verdicts: PlanVerdicts | nu
     }
 }
 
-/** The page of a node that the open plan no longer has. */
-export function renderNodeGone(label: string): string {
-    return page(label, '<p class="empty-message">This is no longer in the open testplan.</p>');
+/** The page of a node that was shown before, and is not in the tree now. */
+export function renderNodeGone(shown: TestplanNode, verdicts: PlanVerdicts | null): string {
+    // Without verdicts there are no gates, whatever the plan says.
+    return page(shown.label, shown.kind === 'gate' && !verdicts?.ok
+        ? metadata([noVerdict(verdicts)])
+        : '<p class="empty-message">This is no longer in the open testplan.</p>');
 }
 
 function renderTestpointDetail(testpoint: Testpoint, verdicts: PlanVerdicts | null): string {

@@ -147,6 +147,15 @@
         "icon": "$(close)"
       },
       {
+        "command": "covsight.chooseWaivers",
+        "title": "CovSight: Choose Waiver File"
+      },
+      {
+        "command": "covsight.useStoredWaivers",
+        "title": "CovSight: Use the Waivers Stored in the Database",
+        "enablement": "covsight.waiverFileChosen"
+      },
+      {
         "command": "covsight.rescanTestplans",
         "title": "CovSight: Rescan Workspace for Testplans",
         "icon": "$(search)"
@@ -246,6 +255,16 @@
           "command": "covsight.showUnboundCoverage",
           "when": "view == covsight.testplan",
           "group": "1_actions"
+        },
+        {
+          "command": "covsight.chooseWaivers",
+          "when": "view == covsight.testplan",
+          "group": "2_waivers@1"
+        },
+        {
+          "command": "covsight.useStoredWaivers",
+          "when": "view == covsight.testplan",
+          "group": "2_waivers@2"
         }
       ],
       "view/item/context": [
