@@ -3,6 +3,9 @@
 //   npm run test:integration                       the current VS Code
 //   VSCODE_VERSION=oldest npm run test:integration  the oldest one package.json allows
 //
+// COVSIGHT_DATABASES=<dir> uses the databases written there by make_databases.py, and
+// compares with the numbers covsight gave for them.
+//
 // Needs a display (on a server: xvfb-run -a). COVSIGHT_SCREENSHOTS=<dir> also saves
 // pictures of the screen, with ImageMagick.
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -29,6 +32,9 @@ async function main() {
         fs.cpSync(path.join(__dirname, 'fixtures'), workspace, { recursive: true });
         for (const name of ['uart_ctrl.cdb', 'uart_ctrl.testplan']) {
             fs.copyFileSync(path.join(root, 'examples', name), path.join(workspace, name));
+        }
+        if (process.env.COVSIGHT_DATABASES) {
+            fs.cpSync(process.env.COVSIGHT_DATABASES, workspace, { recursive: true });
         }
 
         const dirs = [`--extensions-dir=${path.join(tmp, 'ext')}`, `--user-data-dir=${path.join(tmp, 'user')}`];

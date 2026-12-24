@@ -116,6 +116,8 @@ testpoints:
 
 Paths support `*` as a wildcard for a single scope segment (e.g. `top.*.reset_cg`).
 
+The numbers include hits of failed test runs: a bin that only a failed test hit counts as covered.
+
 A path that matches nothing in the open database is shown as an error that names the path. That testpoint, and any goal above it, is not met.
 
 ### Testpoint Status

@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+#### Changed
+- The README says that testplan numbers include hits of failed test runs. This is
+  not new in this version; only the note is.
+
+---
+
 ## [0.2.1] — 2026-12-23
 
 Opens the databases that today's CovSight tools write, and no longer reports

@@ -98,6 +98,22 @@ const tests = {
         await screenshot('plan');
     },
 
+    async 'a database of PSS covergroups shows 51 of 85 bins'(shown) {
+        assert.match(await openInTab(shown, 'random.cdb'), /51 \/ 85 bins covered \(60%\)/);
+    },
+
+    async 'the counts are those of covsight show summary'(shown) {
+        const numbers = file('expected.json');
+        if (!fs.existsSync(numbers)) {
+            assert.ok(!process.env.COVSIGHT_DATABASES, 'expected.json is missing');
+            console.log('  (skipped: COVSIGHT_DATABASES is not set)');
+            return;
+        }
+        for (const [name, [covered, total]] of Object.entries(JSON.parse(fs.readFileSync(numbers, 'utf8')))) {
+            assert.ok((await openInTab(shown, name)).includes(`${covered} / ${total} bins covered`), `${name}: ${covered} / ${total}`);
+        }
+    },
+
     async 'a file that is not a database says so in its tab'(shown) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         const html = await openInTab(shown, 'not-a-database.cdb');

@@ -37,7 +37,14 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Write databases with the released covsight
+        run: |
+          python3 -m venv "$RUNNER_TEMP/covsight"
+          "$RUNNER_TEMP/covsight/bin/pip" install --quiet covsight
+          "$RUNNER_TEMP/covsight/bin/python" test/vscode/make_databases.py "$RUNNER_TEMP/databases"
+
       - name: Test the packaged extension in VS Code
         env:
+          COVSIGHT_DATABASES: ${{ runner.temp }}/databases
           VSCODE_VERSION: ${{ matrix.vscode }}
         run: xvfb-run -a npm run test:integration
