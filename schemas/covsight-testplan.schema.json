@@ -6,6 +6,12 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "string"
+    },
     "name": {
       "type": "string",
       "description": "Name of the testplan"
@@ -15,14 +21,36 @@
       "description": "Human-readable description of this testplan"
     },
     "format_version": {
-      "type": "string",
-      "description": "Schema format version, e.g. '1.0'"
+      "type": [
+        "string",
+        "integer"
+      ],
+      "description": "Schema format version, e.g. 1"
     },
     "imports": {
       "type": "array",
       "description": "Relative paths to other testplan files to import and merge",
       "items": {
-        "type": "string"
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "substitutions": {
+                "type": "object"
+              }
+            }
+          }
+        ]
       }
     },
     "goals": {
@@ -38,6 +66,37 @@
       "items": {
         "$ref": "#/$defs/Testpoint"
       }
+    },
+    "owner": {
+      "type": "string",
+      "description": "Team or person responsible for this testplan"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "substitutions": {
+      "type": "object",
+      "description": "Values for {key} in test names; a list gives one test for each value"
+    },
+    "covergroups": {
+      "type": "array",
+      "description": "Covergroups that the plan describes",
+      "items": {
+        "type": "object"
+      }
+    },
+    "source_file": {
+      "type": "string"
+    },
+    "import_timestamp": {
+      "type": "string"
+    },
+    "custom": {
+      "type": "object",
+      "description": "Extension fields for custom tooling"
     }
   },
   "$defs": {
@@ -90,15 +149,24 @@
         {
           "const": "branch",
           "description": "Target branch/condition coverage"
+        },
+        {
+          "const": "bin",
+          "description": "Target a single bin"
+        },
+        {
+          "const": "expression",
+          "description": "Target expression/condition coverage"
+        },
+        {
+          "const": "functional",
+          "description": "Target a covergroup, coverpoint or cross of this name"
         }
       ]
     },
     "Goal": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "name"
-      ],
       "properties": {
         "name": {
           "type": "string",
@@ -113,7 +181,14 @@
           "description": "Team or person responsible for this goal"
         },
         "status": {
-          "$ref": "#/$defs/Status",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Status"
+            },
+            {
+              "const": ""
+            }
+          ],
           "description": "Overall status of the goal"
         },
         "goals": {
@@ -129,8 +204,45 @@
           "items": {
             "$ref": "#/$defs/Testpoint"
           }
+        },
+        "id": {
+          "type": "string",
+          "description": "Short identifier of the goal"
+        },
+        "title": {
+          "type": "string",
+          "description": "Name of the goal"
+        },
+        "desc": {
+          "type": "string",
+          "description": "Description of what this goal covers"
+        },
+        "priority": {
+          "type": "string",
+          "description": "Any short label, such as high, medium, low or P1"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "custom": {
+          "type": "object"
         }
-      }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "title"
+          ]
+        }
+      ]
     },
     "Testpoint": {
       "type": "object",
@@ -162,16 +274,11 @@
         },
         "priority": {
           "type": "string",
-          "enum": [
-            "high",
-            "medium",
-            "low"
-          ],
-          "description": "Priority level"
+          "description": "Any short label, such as high, medium, low or P1"
         },
         "stage": {
           "type": "string",
-          "description": "Verification stage (e.g. block, chip, system)"
+          "description": "The stage whose gate needs this testpoint, such as V1, V2 or V3"
         },
         "tests": {
           "type": "array",
@@ -182,9 +289,31 @@
         },
         "requirements": {
           "type": "array",
-          "description": "Requirement IDs this testpoint satisfies",
+          "description": "Requirements this testpoint satisfies: IDs, or links",
           "items": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "system": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
           }
         },
         "coverage": {
@@ -198,6 +327,41 @@
           "type": "object",
           "description": "Extension fields for custom tooling",
           "additionalProperties": true
+        },
+        "desc": {
+          "type": "string",
+          "description": "What this testpoint verifies"
+        },
+        "must_fail_tests": {
+          "type": "array",
+          "description": "Tests that show a known bug and are expected to fail",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deferred": {
+          "type": [
+            "string",
+            "boolean"
+          ],
+          "description": "Why the work is put off"
+        },
+        "na": {
+          "type": "boolean",
+          "description": "Intentionally not mapped to a test or to coverage"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_template": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -216,6 +380,16 @@
         "path": {
           "type": "string",
           "description": "Dot-separated scope path in the coverage database, e.g. 'top.dut.cg1'. Supports * wildcard for single segment."
+        },
+        "desc": {
+          "type": "string"
+        },
+        "deferred": {
+          "type": [
+            "string",
+            "boolean"
+          ],
+          "description": "Why the work is put off"
         }
       }
     }

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import yaml from 'js-yaml';
+import type { ClosureTestpoint } from './Closure.js';
+import { planText, readPlanSource } from './PlanSource.js';
 
 /**
  * Allowed execution states for a testpoint or derived goal status.
@@ -7,14 +8,16 @@ import yaml from 'js-yaml';
 export type TestpointStatus = 'planned' | 'in_progress' | 'complete' | 'waived';
 
 /**
- * Supported priority labels for a testpoint.
+ * Priority label of a testpoint: any text, such as high, medium, low or P1.
  */
-export type Priority = 'high' | 'medium' | 'low';
+export type Priority = string;
 
 /**
  * Coverage object types that a testpoint may bind to.
  */
-export type CoverageBindingType = 'covergroup' | 'coverpoint' | 'cross' | 'assertion' | 'toggle' | 'line' | 'branch';
+export type CoverageBindingType =
+  | 'covergroup' | 'coverpoint' | 'cross' | 'bin' | 'functional'
+  | 'assertion' | 'expression' | 'toggle' | 'line' | 'branch';
 
 /**
  * A single coverage path binding declared by a testpoint.
@@ -22,6 +25,8 @@ export type CoverageBindingType = 'covergroup' | 'coverpoint' | 'cross' | 'asser
 export interface CoverageBinding {
   type: CoverageBindingType;
   path: string;
+  /** Why this coverage is put off; absent when it is not. */
+  deferred?: string;
 }
 
 /**
@@ -34,7 +39,14 @@ export interface Testpoint {
   status: TestpointStatus;
   priority?: Priority;
   stage?: string;
+  /** Test names, with `{key}` substitutions filled in. */
   tests?: string[];
+  /** Tests that show a known bug: they are expected to fail. */
+  mustFailTests?: string[];
+  /** Why the row is put off; absent when it is not. */
+  deferred?: string;
+  /** The row is intentionally not mapped to anything. */
+  na?: boolean;
   coverage: CoverageBinding[];
   requirements?: string[];
   custom?: Record<string, unknown>;
@@ -63,6 +75,8 @@ export interface ParsedTestplan {
   goals: Goal[];
   testpoints: Testpoint[];
   importPaths: string[];
+  /** Values for `{key}` in test names. Those of the file that is opened also apply to the files it imports. */
+  substitutions?: Record<string, unknown>;
 }
 
 /**
@@ -79,27 +93,32 @@ export interface TestplanParseError {
 export type TestplanParseResult = { ok: true; plan: ParsedTestplan } | { ok: false; errors: TestplanParseError[] };
 
 const VALID_STATUSES = new Set<TestpointStatus>(['planned', 'in_progress', 'complete', 'waived']);
-const VALID_PRIORITIES = new Set<Priority>(['high', 'medium', 'low']);
-const VALID_BINDING_TYPES = new Set<CoverageBindingType>(['covergroup', 'coverpoint', 'cross', 'assertion', 'toggle', 'line', 'branch']);
+const VALID_BINDING_TYPES = new Set<CoverageBindingType>([
+  'covergroup', 'coverpoint', 'cross', 'bin', 'functional', 'assertion', 'expression', 'toggle', 'line', 'branch',
+]);
 
 /**
- * Parses and validates a YAML testplan file.
+ * Parses and validates a YAML or JSON testplan file.
  *
  * Empty files, malformed YAML, and type mismatches are reported as structured
  * errors instead of throwing. Relative import paths are resolved immediately
  * against {@link filePath} so later import resolution can load them directly.
  *
- * @param source Raw YAML source text.
+ * Both spellings are read: the extension's own (`name`, `description`) and
+ * covsight's (`title`, `desc`).
+ *
+ * @param source Raw YAML or JSON source text.
  * @param filePath Absolute or workspace-relative path of the source file.
+ * @param substitutions Values for `{key}` in test names, instead of the file's own.
  */
-export function parseTestplan(source: string, filePath: string): TestplanParseResult {
+export function parseTestplan(source: string, filePath: string, substitutions?: Record<string, unknown>): TestplanParseResult {
   if (source.trim().length === 0) {
     return { ok: false, errors: [{ message: 'Testplan source is empty' }] };
   }
 
   let parsed: unknown;
   try {
-    parsed = yaml.load(source);
+    parsed = readPlanSource(source);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, errors: [{ message: `Failed to parse testplan: ${message}` }] };
@@ -110,12 +129,14 @@ export function parseTestplan(source: string, filePath: string): TestplanParseRe
   }
 
   const errors: TestplanParseError[] = [];
-  const goals = parseGoalArray(parsed.goals, 'goals', errors);
-  const testpoints = parseTestpointArray(parsed.testpoints, 'testpoints', errors);
-  const importPaths = parseImports(parsed.imports, filePath, errors);
-  const name = optionalString(parsed.name, 'name', errors);
-  const description = optionalString(parsed.description, 'description', errors);
-  const formatVersion = optionalString(parsed.formatVersion ?? parsed.format_version, 'formatVersion', errors);
+  const subs = substitutions ?? optionalRecord(parsed.substitutions, 'substitutions', errors) ?? {};
+  const goals = parseGoalArray(parsed.goals, 'goals', subs, errors);
+  const testpoints = parseTestpointArray(parsed.testpoints, 'testpoints', subs, errors);
+  // `import_testplans` is OpenTitan's name for the same list.
+  const importPaths = parseImports(parsed.imports === undefined ? parsed.import_testplans : parsed.imports, filePath, errors);
+  const name = optionalText(parsed.name);
+  const description = optionalText(parsed.description);
+  const formatVersion = optionalText(parsed.formatVersion ?? parsed.format_version);
 
   if (errors.length > 0) {
     return { ok: false, errors };
@@ -131,6 +152,7 @@ export function parseTestplan(source: string, filePath: string): TestplanParseRe
       goals,
       testpoints,
       importPaths,
+      substitutions: subs,
     },
   };
 }
@@ -140,7 +162,8 @@ export function parseTestplan(source: string, filePath: string): TestplanParseRe
  *
  * Circular imports and excessive nesting are detected and returned as errors.
  * Imported content is appended without de-duplicating by name because multiple
- * files may intentionally contribute distinct goals with the same label.
+ * files may intentionally contribute distinct goals with the same label. A file
+ * that is imported along several ways is read once.
  *
  * @param plan Parsed root plan whose imports should be resolved.
  * @param loadFile Callback used to load imported files.
@@ -149,9 +172,9 @@ export function parseTestplan(source: string, filePath: string): TestplanParseRe
 export async function resolveImports(
   plan: ParsedTestplan,
   loadFile: (path: string) => Promise<string>,
-  maxDepth = 10,
+  maxDepth = 100,
 ): Promise<TestplanParseResult> {
-  return resolveImportsRecursive(plan, loadFile, maxDepth, 0, new Set<string>());
+  return resolveImportsRecursive(plan, loadFile, maxDepth, 0, new Set<string>(), new Set<string>(), plan.substitutions ?? {});
 }
 
 /**
@@ -195,6 +218,27 @@ export function flattenTestpoints(plan: ParsedTestplan): Testpoint[] {
 }
 
 /**
+ * The rows as the closure rules need them, in covsight's order: those of the
+ * plan itself first, then those of each goal, before its sub-goals.
+ */
+export function closureTestpoints(plan: ParsedTestplan): ClosureTestpoint[] {
+  return flattenTestpoints(plan).map(toClosureTestpoint);
+}
+
+/** One row as the closure rules need it. */
+export function toClosureTestpoint(testpoint: Testpoint): ClosureTestpoint {
+  return {
+    name: testpoint.name,
+    stage: testpoint.stage ?? '',
+    na: testpoint.na ?? false,
+    tests: testpoint.tests ?? [],
+    mustFailTests: testpoint.mustFailTests ?? [],
+    coverage: testpoint.coverage.map(({ type, path: bindingPath, deferred }) => ({ type, path: bindingPath, deferred: deferred ?? '' })),
+    deferred: testpoint.deferred ?? '',
+  };
+}
+
+/**
  * Derives a goal status from all descendant testpoints and child goals.
  *
  * Empty goals default to {@code planned}. A mix of complete and waived children
@@ -227,6 +271,8 @@ async function resolveImportsRecursive(
   maxDepth: number,
   depth: number,
   stack: Set<string>,
+  done: Set<string>,
+  substitutions: Record<string, unknown>,
 ): Promise<TestplanParseResult> {
   if (depth > maxDepth) {
     return { ok: false, errors: [{ message: `Maximum import depth of ${maxDepth} exceeded`, path: plan.filePath }] };
@@ -250,6 +296,10 @@ async function resolveImportsRecursive(
       return { ok: false, errors: [{ message: `Circular import detected for ${importPath}`, path: importPath }] };
     }
 
+    if (done.has(importPath)) {
+      continue;
+    }
+
     let importedSource: string;
     try {
       importedSource = await loadFile(importPath);
@@ -258,16 +308,19 @@ async function resolveImportsRecursive(
       return { ok: false, errors: [{ message: `Failed to load import ${importPath}: ${message}`, path: importPath }] };
     }
 
-    const parsed = parseTestplan(importedSource, importPath);
+    // covsight fills in every name with the values of the file that was opened. It does not use
+    // those of the imported file or of the import entry, so neither does this.
+    const parsed = parseTestplan(importedSource, importPath, substitutions);
     if (!parsed.ok) {
       return parsed;
     }
 
-    const resolved = await resolveImportsRecursive(parsed.plan, loadFile, maxDepth, depth + 1, nextStack);
+    const resolved = await resolveImportsRecursive(parsed.plan, loadFile, maxDepth, depth + 1, nextStack, done, substitutions);
     if (!resolved.ok) {
       return resolved;
     }
 
+    done.add(importPath);
     merged.goals.push(...resolved.plan.goals);
     merged.testpoints.push(...resolved.plan.testpoints);
     merged.importPaths = [...new Set([...merged.importPaths, importPath, ...resolved.plan.importPaths])];
@@ -281,21 +334,22 @@ function parseImports(value: unknown, filePath: string, errors: TestplanParseErr
     return [];
   }
   if (!Array.isArray(value)) {
-    errors.push({ message: 'imports must be an array of strings', path: 'imports' });
+    errors.push({ message: 'imports must be an array', path: 'imports' });
     return [];
   }
 
   const baseDir = path.dirname(filePath);
-  return value.flatMap((entry, index) => {
-    if (typeof entry !== 'string' || entry.length === 0) {
+  return value.flatMap((entry: unknown, index) => {
+    const target = isRecord(entry) ? entry.path : entry;
+    if (typeof target !== 'string' || target.length === 0) {
       errors.push({ message: 'import path must be a non-empty string', path: `imports[${index}]` });
       return [];
     }
-    return [path.resolve(baseDir, entry)];
+    return [path.resolve(baseDir, target)];
   });
 }
 
-function parseGoalArray(value: unknown, currentPath: string, errors: TestplanParseError[]): Goal[] {
+function parseGoalArray(value: unknown, currentPath: string, subs: Record<string, unknown>, errors: TestplanParseError[]): Goal[] {
   if (value === undefined) {
     return [];
   }
@@ -304,12 +358,12 @@ function parseGoalArray(value: unknown, currentPath: string, errors: TestplanPar
     return [];
   }
   return value.flatMap((entry, index) => {
-    const parsed = parseGoal(entry, `${currentPath}[${index}]`, errors);
+    const parsed = parseGoal(entry, `${currentPath}[${index}]`, subs, errors);
     return parsed ? [parsed] : [];
   });
 }
 
-function parseTestpointArray(value: unknown, currentPath: string, errors: TestplanParseError[]): Testpoint[] {
+function parseTestpointArray(value: unknown, currentPath: string, subs: Record<string, unknown>, errors: TestplanParseError[]): Testpoint[] {
   if (value === undefined) {
     return [];
   }
@@ -318,23 +372,23 @@ function parseTestpointArray(value: unknown, currentPath: string, errors: Testpl
     return [];
   }
   return value.flatMap((entry, index) => {
-    const parsed = parseTestpoint(entry, `${currentPath}[${index}]`, errors);
+    const parsed = parseTestpoint(entry, `${currentPath}[${index}]`, subs, errors);
     return parsed ? [parsed] : [];
   });
 }
 
-function parseGoal(value: unknown, currentPath: string, errors: TestplanParseError[]): Goal | null {
+function parseGoal(value: unknown, currentPath: string, subs: Record<string, unknown>, errors: TestplanParseError[]): Goal | null {
   if (!isRecord(value)) {
     errors.push({ message: 'goal must be an object', path: currentPath });
     return null;
   }
 
-  const name = requiredString(value.name, `${currentPath}.name`, errors);
-  const description = optionalString(value.description, `${currentPath}.description`, errors);
-  const owner = optionalString(value.owner, `${currentPath}.owner`, errors);
+  const name = requiredText(value.name ?? (value.title === '' ? value.id : value.title ?? value.id), `${currentPath}.name`, errors);
+  const description = optionalText(value.description ?? value.desc);
+  const owner = optionalText(value.owner);
   const status = optionalStatus(value.status, `${currentPath}.status`, errors);
-  const goals = parseGoalArray(value.goals, `${currentPath}.goals`, errors);
-  const testpoints = parseTestpointArray(value.testpoints, `${currentPath}.testpoints`, errors);
+  const goals = parseGoalArray(value.goals, `${currentPath}.goals`, subs, errors);
+  const testpoints = parseTestpointArray(value.testpoints, `${currentPath}.testpoints`, subs, errors);
 
   if (name === null) {
     return null;
@@ -343,21 +397,27 @@ function parseGoal(value: unknown, currentPath: string, errors: TestplanParseErr
   return { name, description, owner, status, goals, testpoints };
 }
 
-function parseTestpoint(value: unknown, currentPath: string, errors: TestplanParseError[]): Testpoint | null {
+function parseTestpoint(value: unknown, currentPath: string, subs: Record<string, unknown>, errors: TestplanParseError[]): Testpoint | null {
   if (!isRecord(value)) {
     errors.push({ message: 'testpoint must be an object', path: currentPath });
     return null;
   }
 
-  const name = requiredString(value.name, `${currentPath}.name`, errors);
-  const description = optionalString(value.description, `${currentPath}.description`, errors);
-  const owner = optionalString(value.owner, `${currentPath}.owner`, errors);
+  const name = requiredText(value.name, `${currentPath}.name`, errors);
+  const description = optionalText(value.description ?? value.desc);
+  const owner = optionalText(value.owner);
   const status = optionalStatus(value.status, `${currentPath}.status`, errors) ?? 'planned';
-  const priority = optionalPriority(value.priority, `${currentPath}.priority`, errors);
-  const stage = optionalString(value.stage, `${currentPath}.stage`, errors);
-  const tests = optionalStringArray(value.tests, `${currentPath}.tests`, errors);
+  const priority = optionalText(value.priority);
+  const stage = optionalText(value.stage);
+  const testNames = optionalStringArray(value.tests, `${currentPath}.tests`, errors);
+  const notMapped = testNames?.length === 1 && testNames[0] === 'N/A';
+  const tests = notMapped ? [] : testNames?.flatMap((test) => expandTemplate(test, subs));
+  const mustFailTests = optionalStringArray(value.must_fail_tests, `${currentPath}.must_fail_tests`, errors)
+    ?.flatMap((test) => expandTemplate(test, subs));
+  const deferred = deferral(value.deferred);
+  const na = notMapped || isTruthy(value.na);
   const coverage = parseCoverageArray(value.coverage, `${currentPath}.coverage`, errors);
-  const requirements = optionalStringArray(value.requirements, `${currentPath}.requirements`, errors);
+  const requirements = parseRequirements(value.requirements, `${currentPath}.requirements`, errors);
   const custom = optionalRecord(value.custom, `${currentPath}.custom`, errors);
 
   if (name === null) {
@@ -372,10 +432,54 @@ function parseTestpoint(value: unknown, currentPath: string, errors: TestplanPar
     priority,
     stage,
     tests,
+    mustFailTests,
+    deferred,
+    na,
     coverage,
     requirements,
     custom,
   };
+}
+
+/** Fills in `{key}`: a list of values gives one name for each, and an unknown key stays as it is. */
+function expandTemplate(template: string, subs: Record<string, unknown>): string[] {
+  let names = [template];
+  for (const key of new Set(Array.from(template.matchAll(/\{([\p{L}\p{N}_]+)\}/gu), (match) => match[1]))) {
+    const value = Object.hasOwn(subs, key) ? subs[key] : null;
+    if (value === null || value === undefined) {
+      continue;
+    }
+    const texts = (Array.isArray(value) ? value : [value]).map(planText);
+    names = names.flatMap((name) => texts.map((text) => name.replaceAll(`{${key}}`, () => text)));
+  }
+  return names;
+}
+
+/** The reason of a `deferred` entry; a bare `true` gives none. */
+function deferral(value: unknown): string | undefined {
+  if (value === true) {
+    return 'no reason given';
+  }
+  return isTruthy(value) ? planText(value) : undefined;
+}
+
+/** What counts as true in Python, where an empty text, list or object does not. */
+function isTruthy(value: unknown): boolean {
+  if (typeof value === 'object' && value !== null) {
+    return Object.keys(value).length > 0;
+  }
+  return Boolean(value);
+}
+
+/** Requirements are texts, or links with a system, a project, an item and a URL. */
+function parseRequirements(value: unknown, currentPath: string, errors: TestplanParseError[]): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return optionalStringArray(value, currentPath, errors);
+  }
+  const texts = value.map((entry: unknown) => (isRecord(entry)
+    ? [entry.system, entry.project, entry.item_id, entry.url].map(optionalText).filter(Boolean).join(' ')
+    : entry));
+  return optionalStringArray(texts, currentPath, errors);
 }
 
 function parseCoverageArray(value: unknown, currentPath: string, errors: TestplanParseError[]): CoverageBinding[] {
@@ -398,7 +502,7 @@ function parseCoverageBinding(value: unknown, currentPath: string, errors: Testp
     return null;
   }
 
-  const type = value.type;
+  const type = value.type === undefined ? 'functional' : value.type;
   if (typeof type !== 'string' || !VALID_BINDING_TYPES.has(type as CoverageBindingType)) {
     errors.push({ message: 'coverage type must be a valid binding type', path: `${currentPath}.type` });
     return null;
@@ -410,26 +514,22 @@ function parseCoverageBinding(value: unknown, currentPath: string, errors: Testp
     return null;
   }
 
-  return { type: type as CoverageBindingType, path: bindingPath };
+  const deferred = deferral(value.deferred);
+  return { type: type as CoverageBindingType, path: bindingPath, ...(deferred === undefined ? {} : { deferred }) };
 }
 
-function requiredString(value: unknown, currentPath: string, errors: TestplanParseError[]): string | null {
-  if (typeof value === 'string' && value.length > 0) {
-    return value;
+function requiredText(value: unknown, currentPath: string, errors: TestplanParseError[]): string | null {
+  const text = optionalText(value);
+  if (text) {
+    return text;
   }
   errors.push({ message: 'value must be a non-empty string', path: currentPath });
   return null;
 }
 
-function optionalString(value: unknown, currentPath: string, errors: TestplanParseError[]): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value === 'string') {
-    return value;
-  }
-  errors.push({ message: 'value must be a string', path: currentPath });
-  return undefined;
+/** A text to show. A number or another value gives its text, as covsight prints it. */
+function optionalText(value: unknown): string | undefined {
+  return value === undefined || value === null ? undefined : planText(value);
 }
 
 function optionalStringArray(value: unknown, currentPath: string, errors: TestplanParseError[]): string[] | undefined {
@@ -453,7 +553,7 @@ function optionalStringArray(value: unknown, currentPath: string, errors: Testpl
 }
 
 function optionalRecord(value: unknown, currentPath: string, errors: TestplanParseError[]): Record<string, unknown> | undefined {
-  if (value === undefined) {
+  if (value === undefined || value === null) {
     return undefined;
   }
   if (isRecord(value)) {
@@ -464,24 +564,13 @@ function optionalRecord(value: unknown, currentPath: string, errors: TestplanPar
 }
 
 function optionalStatus(value: unknown, currentPath: string, errors: TestplanParseError[]): TestpointStatus | undefined {
-  if (value === undefined) {
+  if (value === undefined || value === null || value === '') {
     return undefined;
   }
   if (typeof value === 'string' && VALID_STATUSES.has(value as TestpointStatus)) {
     return value as TestpointStatus;
   }
   errors.push({ message: 'status must be a valid testpoint status', path: currentPath });
-  return undefined;
-}
-
-function optionalPriority(value: unknown, currentPath: string, errors: TestplanParseError[]): Priority | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value === 'string' && VALID_PRIORITIES.has(value as Priority)) {
-    return value as Priority;
-  }
-  errors.push({ message: 'priority must be a valid priority', path: currentPath });
   return undefined;
 }
 
