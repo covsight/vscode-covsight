@@ -1,7 +1,15 @@
 import * as vscode from 'vscode';
-import { TestplanNode, TestplanTreeModel, computeTestpointCoverages } from '../model/index.js';
+import { TestplanNode, Tone, TestplanTreeModel, computeTestpointCoverages } from '../model/index.js';
 import { DatabaseManager } from './database-manager.js';
 import { TestplanManager } from './testplan-manager.js';
+import { VerdictManager } from './verdict-manager.js';
+
+const TONE_COLORS: Readonly<Partial<Record<Tone, string>>> = {
+    good: 'testing.iconPassed',
+    exception: 'charts.blue',
+    open: 'charts.yellow',
+    bad: 'testing.iconFailed',
+};
 
 export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNode>, vscode.Disposable {
     private readonly _onDidChangeTreeData = new vscode.EventEmitter<TestplanNode | undefined | null | void>();
@@ -12,10 +20,10 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
     constructor(
         private readonly testplanManager: TestplanManager,
         private readonly dbManager: DatabaseManager,
+        private readonly verdictManager: VerdictManager,
     ) {
         this.subscriptions.push(
-            testplanManager.onActivePlanChanged(() => this.rebuild()),
-            dbManager.onActiveDatabaseChanged(() => this.rebuild()),
+            verdictManager.onDidChange(() => this.rebuild()),
             vscode.workspace.onDidChangeConfiguration((event) => {
                 if (
                     event.affectsConfiguration('covsight.excludeIgnoredBins') ||
@@ -29,7 +37,7 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
     }
 
     refresh(): void {
-        this.rebuild();
+        this.verdictManager.refresh(); // rebuilds this tree too
     }
 
     getTreeItem(node: TestplanNode): vscode.TreeItem {
@@ -43,8 +51,9 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
         item.contextValue = node.kind;
         item.description = TestplanTreeModel.getNodeDescription(node);
         item.tooltip = TestplanTreeModel.getTooltip(node);
-        item.iconPath = new vscode.ThemeIcon(TestplanTreeModel.getIcon(node));
-        if (node.kind !== 'plan') {
+        const color = node.text && TONE_COLORS[node.text.tone];
+        item.iconPath = new vscode.ThemeIcon(TestplanTreeModel.getIcon(node), color ? new vscode.ThemeColor(color) : undefined);
+        if (node.kind === 'goal' || node.kind === 'testpoint') {
             item.command = {
                 command: 'covsight.showTestpointDetail',
                 title: 'Show Detail',
@@ -82,7 +91,7 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
             ? computeTestpointCoverages(plan, ucis, this.dbManager.getFilterOptions())
             : null;
 
-        this.model = new TestplanTreeModel(plan, coverages);
+        this.model = new TestplanTreeModel(plan, coverages, this.verdictManager.getVerdicts());
         this._onDidChangeTreeData.fire();
     }
 }

@@ -97,7 +97,7 @@ goals:
             coverage:
               - type: coverpoint
                 path: cpu_core.instr_cg.instruction
-              - type: covergroup
+              - type: toggle
                 path: cpu_core
 
   - name: Memory Controller
@@ -198,5 +198,5 @@ goals:
         tests:
           - dma_basic_test
         coverage:
-          - type: covergroup
+          - type: toggle
             path: dma_engine

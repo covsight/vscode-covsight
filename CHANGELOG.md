@@ -9,12 +9,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 #### Added
+- The testplan tree shows the verdicts of `covsight testplan closure`, without
+  covsight installed: each row's state and reason and the gate it blocks; above
+  the plan each stage gate with the rows that block it and the known exceptions,
+  the coverage score, and what each waiver stored in the database did.
 - Testplans in the format of the `covsight` command open, as YAML or JSON: any
   priority text, the coverage types `bin`, `expression` and `functional`,
   `must_fail_tests`, `deferred`, `na`, `substitutions`, imports with a `path`, and
   a number as `format_version`. The editor's checks for `.testplan` files know them too.
 
 #### Changed
+- With a database open, a testplan row shows its verdict where it showed the
+  percentage of its bins. Hits of failing test runs do not count for it.
+- The example testplans name toggle coverage as `toggle`, not `covergroup`.
 - The README says that testplan numbers include hits of failed test runs. This is
   not new in this version; only the note is.
 

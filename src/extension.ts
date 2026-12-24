@@ -16,6 +16,7 @@ import { DatabaseManager } from './providers/database-manager.js';
 import { TestplanDiscovery } from './providers/testplan-discovery.js';
 import { TestplanManager } from './providers/testplan-manager.js';
 import { TestplanTreeProvider } from './providers/testplan-tree-provider.js';
+import { VerdictManager } from './providers/verdict-manager.js';
 import { CdbEditorProvider } from './providers/cdb-editor-provider.js';
 import { CoverageDashboard } from './views/coverage-dashboard.js';
 import { CoverageDetailPanel } from './views/coverage-detail-panel.js';
@@ -42,7 +43,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
     const detailPanel = CoverageDetailPanel.getInstance(context);
     const testplanDiscovery = new TestplanDiscovery(context);
     const testplanManager = new TestplanManager();
-    const testplanTreeProvider = new TestplanTreeProvider(testplanManager, manager);
+    const verdictManager = new VerdictManager(testplanManager, manager);
+    const testplanTreeProvider = new TestplanTreeProvider(testplanManager, manager, verdictManager);
     const cdbEditorProvider = new CdbEditorProvider(manager);
     const testplanPanel = TestplanPanel.getInstance(context);
 
@@ -83,6 +85,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         decorationProvider,
         testplanDiscovery,
         testplanManager,
+        verdictManager,
         testplanTreeProvider,
         { dispose: () => discovery.deactivate() },
         vscode.window.registerCustomEditorProvider(

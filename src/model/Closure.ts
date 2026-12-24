@@ -97,6 +97,8 @@ export interface GateResult {
   blocking: ClosureRow[];
   deferred: ClosureRow[];
   mustFail: ClosureRow[];
+  /** Rows that pass although some of their coverage is waived, infeasible or put off. */
+  excused: ClosureRow[];
 }
 
 /** Functional coverage of the whole database. Percentages are null when there are no bins. */
@@ -146,11 +148,11 @@ export function evaluateClosure(
   return { rows, gates: judgeGates(rows), score: scoreOf(coverage), waivers: uses, notes };
 }
 
-function countOf(n: number, noun: string): string {
+export function countOf(n: number, noun: string): string {
   return n === 1 ? `${n} ${noun}` : `${n} ${noun}s`;
 }
 
-function some(names: readonly string[], limit = 5): string {
+export function some(names: readonly string[], limit = 5): string {
   const text = names.slice(0, limit).join(', ');
   return names.length > limit ? `${text} (+${names.length - limit} more)` : text;
 }
@@ -800,6 +802,8 @@ function judgeGate(stage: string, rank: number, all: readonly ClosureRow[]): Gat
   const blocking = rows.filter((r) => blocksGate(r.state));
   const deferred = rows.filter((r) => r.state === 'deferred');
   const mustFail = rows.filter((r) => r.state === 'must_fail');
+  const excused = rows.filter((r) => (r.state === 'closed' || r.state === 'tests_only') &&
+    (r.deferredCoverage.size > 0 || r.bins.some((b) => b.status === 'waived' || b.status === 'infeasible')));
 
   let message = blocking.length > 0
     ? `Stage ${stage} gate BLOCKED by ${blocking.length} of ${rows.length} rows: ${some(blocking.map((r) => r.testpoint.name))}`
@@ -813,7 +817,7 @@ function judgeGate(stage: string, rank: number, all: readonly ClosureRow[]): Gat
   if (extra.length > 0) {
     message += ` (${extra.join(', ')})`;
   }
-  return { stage, passed: blocking.length === 0, message, covered: rows.length, notCovered, blocking, deferred, mustFail };
+  return { stage, passed: blocking.length === 0, message, covered: rows.length, notCovered, blocking, deferred, mustFail, excused };
 }
 
 function scoreOf(coverage: Coverage): Score {

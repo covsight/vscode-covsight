@@ -82,7 +82,7 @@ goals:
           - uart_basic_tx
           - uart_loopback
         coverage:
-          - type: covergroup
+          - type: toggle
             path: uart_tx
 
       - name: rx_signal_toggles
@@ -96,5 +96,5 @@ goals:
           - uart_basic_rx
           - uart_loopback
         coverage:
-          - type: covergroup
+          - type: toggle
             path: uart_rx

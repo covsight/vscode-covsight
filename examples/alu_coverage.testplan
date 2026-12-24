@@ -123,5 +123,5 @@ goals:
           - alu_shift_ops
           - alu_corner_cases
         coverage:
-          - type: covergroup
+          - type: toggle
             path: alu

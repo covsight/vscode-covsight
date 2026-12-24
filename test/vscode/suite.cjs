@@ -76,21 +76,22 @@ const tests = {
         await screenshot('new');
     },
 
-    async 'a plan row with a wrong path is an error, the others are measured'(shown) {
+    async 'a plan row with a wrong path is an error, the others say what is missing'(shown) {
         await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('wrong-path.testplan')));
         const tree = await rows(shown.testplanTree);
         const row = (label) => tree.find((candidate) => candidate.label === label);
-        assert.equal(row('measured')?.text, '50%');
+        assert.equal(row('measured')?.text, 'no_test · no test is mapped to it · 1 of 2 bins hit');
         assert.notEqual(row('measured').icon, 'error');
-        assert.match(row('misspelled')?.text, /not in the database: no\.such\.point/);
+        assert.match(row('misspelled')?.text, /^error · no\.such\.point: not in the database/);
         assert.equal(row('misspelled').icon, 'error');
     },
 
-    async 'every row of an example plan is measured'(shown) {
+    async 'every row of an example plan has a verdict'(shown) {
         assert.match(await openInTab(shown, 'uart_ctrl.cdb'), /15 \/ 19 bins covered/);
         await vscode.commands.executeCommand('covsight.openTestplan', vscode.Uri.file(file('uart_ctrl.testplan')));
-        const measured = (await rows(shown.testplanTree)).filter((row) => /%$/.test(row.text ?? ''));
-        assert.ok(measured.length > 0);
+        const plan = await rows(shown.testplanTree);
+        assert.equal(plan.find((row) => row.label === 'stop_bits_both_modes')?.text, 'closed · 1 test passed, 2 bins hit');
+        assert.match(plan.find((row) => row.label === 'parity_all_modes')?.text, /^not_run · not run: uart_parity_modes/);
         assert.deepEqual((await rows(shown.testplanTree)).filter((row) => ['error', 'warning'].includes(row.icon)), []);
         await vscode.commands.executeCommand('covsight.showDashboard');
         assert.match(await until('the plan in the dashboard', () => shown.dashboardHtml()), /Testplan Closure/);
