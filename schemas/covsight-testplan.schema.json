@@ -379,7 +379,7 @@
         },
         "path": {
           "type": "string",
-          "description": "Dot-separated scope path in the coverage database, e.g. 'top.dut.cg1'. Supports * wildcard for single segment."
+          "description": "Dot-separated path in the coverage database, e.g. 'top.dut.cg1', or from the covergroup on, e.g. 'cg1.cp'. * stands for any text, dots included."
         },
         "desc": {
           "type": "string"

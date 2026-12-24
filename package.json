@@ -2,7 +2,7 @@
   "name": "covsight",
   "displayName": "CovSight",
   "description": "Navigate and understand functional coverage data from UCIS NCDB databases",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "covsight",
   "repository": {
     "type": "git",
@@ -398,7 +398,7 @@
           {
             "id": "covsight.gettingStarted.testplan",
             "title": "Load a Verification Testplan",
-            "description": "Open a `.testplan` YAML file to see goal and testpoint status linked to coverage.\n\n[Open Testplan](command:covsight.openTestplan)",
+            "description": "Open a testplan to see which testpoints are closed, and why the others are not.\n\n[Open Testplan](command:covsight.openTestplan)",
             "media": {
               "markdown": "walkthrough/step4-testplan.md"
             },

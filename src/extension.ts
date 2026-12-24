@@ -245,7 +245,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
             canSelectFiles: true,
             canSelectMany: false,
             filters: {
-                'CovSight Testplan': ['testplan', 'yaml', 'yml'],
+                'CovSight Testplan': ['testplan', 'yaml', 'yml', 'json'],
                 'All Files': ['*'],
             },
             title: 'Open CovSight Testplan',

@@ -6,13 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [0.3.0] — 2026-12-24
+
+Shows for each testplan row whether it is closed, and why, with the same verdicts as
+`covsight testplan closure`. Nothing else needs to be installed.
 
 #### Added
 - The testplan tree shows the verdicts of `covsight testplan closure`, without
   covsight installed: each row's state and reason and the gate it blocks; above
   the plan each stage gate with the rows that block it and the known exceptions,
-  the coverage score, and what each waiver stored in the database did.
+  the coverage score, and what each waiver did.
+- The page of a testplan row shows its tests, bins, waivers and the gates it blocks.
+  Gates have a page too. An open page follows the plan and the database.
+- `CovSight: Choose Waiver File` uses the waivers in a file instead of those stored
+  in the database, as `--waivers` does, until VS Code is closed.
+  `CovSight: Use the Waivers Stored in the Database` goes back.
 - Testplans in the format of the `covsight` command open, as YAML or JSON: any
   priority text, the coverage types `bin`, `expression` and `functional`,
   `must_fail_tests`, `deferred`, `na`, `substitutions`, imports with a `path`, and
@@ -30,8 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   verdict and reason, where it showed a percentage with "Met", "At Risk" or
   "Missing". An open dashboard follows the plan, the database and the waivers.
 - The example testplans name toggle coverage as `toggle`, not `covergroup`.
-- The README says that testplan numbers include hits of failed test runs. This is
-  not new in this version; only the note is.
+- In a coverage path of a testplan, `*` stands for any text, dots included, as in
+  the `covsight` command.
 
 ---
 
