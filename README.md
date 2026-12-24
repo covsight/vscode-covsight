@@ -83,7 +83,8 @@ A CovSight testplan says which tests and which coverage show that a feature is v
 format_version: 1
 name: uart
 goals:
-  - name: Functional verification
+  - id: functional
+    title: Functional verification
     testpoints:
       - name: uart_reset
         stage: V1
