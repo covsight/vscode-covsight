@@ -453,7 +453,7 @@
     "typescript": "^5.4.0"
   },
   "dependencies": {
-    "@covsight/core": "^0.3.5",
+    "@covsight/core": "^0.3.6",
     "js-yaml": "^4.1.0"
   }
 }
