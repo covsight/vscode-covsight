@@ -86,6 +86,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         testplanDiscovery,
         testplanManager,
         verdictManager,
+        verdictManager.onDidChange(() => testplanPanel.refresh(testplanManager.getActivePlan(), verdictManager.getVerdicts())),
         testplanTreeProvider,
         { dispose: () => discovery.deactivate() },
         vscode.window.registerCustomEditorProvider(
@@ -299,7 +300,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ShownV
         if (!node) {
             return;
         }
-        testplanPanel.showNode(node, manager, testplanManager);
+        testplanPanel.showNode(node, verdictManager.getVerdicts());
     });
 
     const configListener = vscode.workspace.onDidChangeConfiguration((event) => {

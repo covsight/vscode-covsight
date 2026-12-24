@@ -52,6 +52,11 @@ const STATE_LOOK: Readonly<Record<ClosureRow['state'], { icon: string; tone: Ton
   /* eslint-enable @typescript-eslint/naming-convention */
 };
 
+/** How good the news is that a row is in this state. */
+export function toneOf(state: ClosureRow['state']): Tone {
+  return STATE_LOOK[state].tone;
+}
+
 /**
  * Builds hierarchical nodes for a parsed testplan and optional coverage results.
  */
@@ -79,6 +84,25 @@ export class TestplanTreeModel {
       return this.buildChildren(node.detail as Goal | ParsedTestplan, node.nodeId);
     }
     return node.children;
+  }
+
+  /**
+   * Finds a goal, testpoint or gate that another tree has shown, after the plan or the database changed.
+   *
+   * Undefined when it is gone, or when it is not clear which one it is.
+   */
+  find(shown: TestplanNode): TestplanNode | undefined {
+    const all: TestplanNode[] = [];
+    const walk = (nodes: TestplanNode[]): void => nodes.forEach((node) => {
+      all.push(node);
+      walk(node.kind === 'goal' ? this.getChildren(node) : []);
+    });
+    walk(this.getRoots());
+    const same = all.filter((node) => node.kind === shown.kind);
+    const only = (nodes: TestplanNode[]): TestplanNode | undefined => nodes.length === 1 ? nodes[0] : undefined;
+    return same.find((node) => node.detail === shown.detail)
+      ?? only(same.filter((node) => node.nodeId === shown.nodeId))
+      ?? only(same.filter((node) => node.label === shown.label));
   }
 
   /**
@@ -292,7 +316,8 @@ covered: ${node.stats.covered}/${node.stats.total} (${formatPercentage(node.stat
   }
 }
 
-function collectGoalTestpoints(goal: Goal): Testpoint[] {
+/** The testpoints of a goal and of the goals below it. */
+export function collectGoalTestpoints(goal: Goal): Testpoint[] {
   const result = [...goal.testpoints];
   for (const child of goal.goals) {
     result.push(...collectGoalTestpoints(child));

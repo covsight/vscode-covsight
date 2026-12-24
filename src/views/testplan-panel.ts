@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
-import { TestplanNode, TestpointCoverage, computeTestpointCoverages } from '../model/index.js';
-import { DatabaseManager } from '../providers/database-manager.js';
-import { TestplanManager } from '../providers/testplan-manager.js';
-import { renderGoalDetail, renderTestpointDetail } from './html/testplan-detail.js';
+import { ParsedTestplan, PlanVerdicts, TestplanNode, TestplanNodeKind, TestplanTreeModel } from '../model/index.js';
+import { renderNodeDetail, renderNodeGone } from './html/testplan-detail.js';
 import { WebviewPanelManager } from './webview-base.js';
+
+const TITLES: Readonly<Partial<Record<TestplanNodeKind, string>>> = { testpoint: 'Testpoint: ', goal: 'Goal: ' };
 
 export class TestplanPanel extends WebviewPanelManager {
     private static instance: TestplanPanel | undefined;
+    private shown: TestplanNode | undefined;
 
     private constructor(context: vscode.ExtensionContext) {
         super(context, 'covsight.testplanDetail', 'Testplan Detail');
@@ -19,21 +20,19 @@ export class TestplanPanel extends WebviewPanelManager {
         return TestplanPanel.instance;
     }
 
-    showNode(node: TestplanNode, dbManager: DatabaseManager, testplanManager: TestplanManager): void {
-        const plan = testplanManager.getActivePlan();
-        const ucis = dbManager.getActiveDatabase();
-        let coverage: TestpointCoverage | null = null;
+    showNode(node: TestplanNode, verdicts: PlanVerdicts | null): void {
+        this.shown = node;
+        this.showPanel(renderNodeDetail(node, verdicts), `${TITLES[node.kind] ?? ''}${node.label}`);
+    }
 
-        if (plan && ucis && node.kind === 'testpoint') {
-            const coverages = computeTestpointCoverages(plan, ucis, dbManager.getFilterOptions());
-            coverage = coverages.find((entry) => entry.testpoint.name === node.label) ?? null;
+    /** Brings an open page up to date with the plan and the database, without raising it. */
+    refresh(plan: ParsedTestplan | null, verdicts: PlanVerdicts | null): void {
+        if (!this.panel || !this.shown) {
+            return;
         }
-
-        const html = node.kind === 'testpoint'
-            ? renderTestpointDetail(node, coverage)
-            : renderGoalDetail(node);
-
-        this.showPanel(html, `${node.kind === 'testpoint' ? 'Testpoint' : 'Goal'}: ${node.label}`);
+        const node = plan ? new TestplanTreeModel(plan, null, verdicts).find(this.shown) : undefined;
+        this.panel.webview.html = node ? renderNodeDetail(node, verdicts) : renderNodeGone(this.shown.label);
+        this.shown = node ?? this.shown;
     }
 
     update(data: unknown): void {

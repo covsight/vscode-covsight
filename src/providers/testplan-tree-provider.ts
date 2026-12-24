@@ -53,7 +53,7 @@ export class TestplanTreeProvider implements vscode.TreeDataProvider<TestplanNod
         item.tooltip = TestplanTreeModel.getTooltip(node);
         const color = node.text && TONE_COLORS[node.text.tone];
         item.iconPath = new vscode.ThemeIcon(TestplanTreeModel.getIcon(node), color ? new vscode.ThemeColor(color) : undefined);
-        if (node.kind === 'goal' || node.kind === 'testpoint') {
+        if (node.kind === 'goal' || node.kind === 'testpoint' || node.kind === 'gate') {
             item.command = {
                 command: 'covsight.showTestpointDetail',
                 title: 'Show Detail',
