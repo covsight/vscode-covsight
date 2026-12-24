@@ -1,0 +1,4 @@
+{"waivers":[{"id":"EXP","scope_pattern":"cg_pause.point","bin_pattern":"wb_sw","expires_at":"2026-01-01T00:00:00Z"},
+{"id":"INF","scope_pattern":"**/point","bin_pattern":"wb_*","kind":"infeasible","rationale":"r"},
+{"id":"REV","scope_pattern":"cg_pause","status":"revoked"},{"id":"STALE","scope_pattern":"cg_reg_access/register","bin_pattern":"csr"},
+{"id":"NONE","scope_pattern":"nothing"},{"id":"ALL","scope_pattern":"cg_p*","bin_pattern":"*"}]}

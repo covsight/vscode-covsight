@@ -1,0 +1,13 @@
+format_version: 1
+testpoints:
+  - {name: ERR, stage: V1, tests: [reg_s1], coverage: [{type: covergroup, path: no.such.group}, {type: cross, path: cg_pause}, {type: line, path: cg_pause}, {type: covergroup, path: cg_pause.point}]}
+  - {name: FAILING, stage: V1, tests: [live_di3_s1]}
+  - {name: FIXED, stage: X1, must_fail_tests: [reg_s1]}
+  - {name: SEEDS, stage: V2S, tests: [reg_s], coverage: [{type: functional, path: "*cg_p?use*"}]}
+  - {name: GLOB, stage: V2S, tests: ["reg_*"], coverage: [{type: functional, path: "cg_reg_access*"}]}
+  - {name: SEED9, stage: V2, tests: [reg_s1_9]}
+  - {name: NA, stage: V3, tests: ["N/A"]}
+  - {name: NOSTAGE, tests: [nope]}
+  - {name: PARTDEF, stage: V2, tests: [reg_s1], coverage: [{type: covergroup, path: cg_reg_access}, {type: bin, path: later.x, deferred: soon}]}
+  - {name: BIN, stage: V2, tests: [reg_s1], coverage: [{type: bin, path: cg_pause.point.wb_sw}]}
+  - {name: ONLYCOV, stage: V2, coverage: [{type: coverpoint, path: cg_pause.point}]}

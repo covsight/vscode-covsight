@@ -87,7 +87,14 @@ jobs:
           npm run type-check
           npm run lint
 
+      - name: Install the released covsight
+        run: |
+          python3 -m venv "$RUNNER_TEMP/covsight"
+          "$RUNNER_TEMP/covsight/bin/pip" install --quiet covsight
+
       - name: Run tests
+        env:
+          COVSIGHT: ${{ runner.temp }}/covsight/bin/covsight  # verdicts are compared with this command's
         run: npm test
 
       - name: Test the packaged extension in VS Code

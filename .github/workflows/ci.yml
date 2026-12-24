@@ -34,14 +34,18 @@ jobs:
           npm run type-check
           npm run lint
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Write databases with the released covsight
+      - name: Install the released covsight
         run: |
           python3 -m venv "$RUNNER_TEMP/covsight"
           "$RUNNER_TEMP/covsight/bin/pip" install --quiet covsight
-          "$RUNNER_TEMP/covsight/bin/python" test/vscode/make_databases.py "$RUNNER_TEMP/databases"
+
+      - name: Run unit tests
+        env:
+          COVSIGHT: ${{ runner.temp }}/covsight/bin/covsight  # verdicts are compared with this command's
+        run: npm test
+
+      - name: Write databases with the released covsight
+        run: '"$RUNNER_TEMP/covsight/bin/python" test/vscode/make_databases.py "$RUNNER_TEMP/databases"'
 
       - name: Test the packaged extension in VS Code
         env:

@@ -1,0 +1,5 @@
+format_version: 1
+testpoints:
+  - name: XFERS
+    stage: V1
+    tests: ["pss_top::t_xfers"]
